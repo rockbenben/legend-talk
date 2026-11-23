@@ -286,11 +286,8 @@ function buildRoundtableMessages(
   let suffix = '';
   if (isMulti) {
     suffix = ROUNDTABLE_SUFFIX;
-    if (resolvedTopic) {
-      suffix += `\n\nThe question on the table: "${resolvedTopic}". Every paragraph you write must advance your own answer to this question, not your position relative to other speakers.`;
-    }
     if (hasFreshDirective && resolvedTopic) {
-      suffix += `\n\nThe chair (the user who convened this roundtable) has just updated the focus. The current focus (shown above) reflects their latest direction. Apply it in your next turn while keeping the useful depth prior rounds have already built on this topic.`;
+      suffix += `\n\nThe chair has revised the topic in the opening user message. Follow that direction and carry forward relevant insights from earlier rounds.`;
     }
   }
 
@@ -369,14 +366,10 @@ function buildModeratorMessages(
     (focusIdx >= 0 ? messages[focusIdx].content.trim() : '') ||
     (firstUserIdx >= 0 ? messages[firstUserIdx].content.trim() : '');
 
-  let modSuffix = '';
-  if (resolvedTopic) {
-    modSuffix = ` The discussion topic is: "${resolvedTopic}".`;
-  }
-  if (hasFreshDirective && resolvedTopic) {
-    modSuffix += `\n\nThe chair (the user who convened this roundtable) has just updated the focus. The current focus (shown above) reflects their latest direction. Open your synthesis by briefly naming what the chair is redirecting toward and which depth from prior rounds carries forward. Orient your "unexplored angle" and "open question" around this current focus.`;
-  }
-  const systemPrompt = buildSystemPrompt(MODERATOR_SYSTEM_PROMPT, lang, modSuffix, false);
+  const modSuffix = hasFreshDirective && resolvedTopic
+    ? '\n\nThe chair has revised the topic in the opening user message. Open your synthesis with what changed and which earlier insights still apply. Address the revised topic in your unexplored angle and open question.'
+    : '';
+  const systemPrompt = buildSystemPrompt(MODERATOR_SYSTEM_PROMPT, lang, modSuffix);
   const raw: RawMsg[] = [{ role: 'system', content: systemPrompt }];
 
   // Inject topic as the opening user turn (sole source of the chair's voice)

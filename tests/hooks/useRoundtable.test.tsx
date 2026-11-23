@@ -3,6 +3,8 @@ import { useRoundtable } from '../../src/hooks/useRoundtable';
 import { useConversationStore } from '../../src/stores/conversations';
 import { useSettingsStore } from '../../src/stores/settings';
 import * as registry from '../../src/adapters/registry';
+import type { ChatParams } from '../../src/types';
+import { MODERATOR_SYSTEM_PROMPT, ROUNDTABLE_SUFFIX } from '../../src/utils/prompt';
 
 beforeEach(() => {
   useConversationStore.setState(useConversationStore.getInitialState());
@@ -11,10 +13,10 @@ beforeEach(() => {
 });
 
 function mockAdapter() {
-  let callCount = 0;
-  const mockChat = async function* () {
-    callCount++;
-    yield `Response ${callCount}`;
+  const requests: ChatParams['messages'][] = [];
+  const mockChat = async function* ({ messages }: ChatParams) {
+    requests.push(messages);
+    yield `Response ${requests.length}`;
   };
   vi.spyOn(registry, 'getAdapter').mockReturnValue({
     id: 'openai',
@@ -23,6 +25,7 @@ function mockAdapter() {
     chat: mockChat,
   });
   useSettingsStore.getState().setApiKey('deepseek', 'sk-test');
+  return requests;
 }
 
 describe('useRoundtable', () => {
@@ -84,7 +87,7 @@ describe('useRoundtable', () => {
   });
 
   it('second user message triggers focus card; chair starts to run rounds', async () => {
-    mockAdapter();
+    const requests = mockAdapter();
 
     const convId = useConversationStore
       .getState()
@@ -113,7 +116,8 @@ describe('useRoundtable', () => {
     expect(after2.messages[5].characterId).toBe('__focus__');
     expect(result.current.isGenerating).toBe(false);
 
-    // Chair confirms; startFromFocus runs rounds using the (possibly edited) focus topic.
+    // The chair edits the draft before starting the next round.
+    useConversationStore.getState().updateMessageContent(convId, after2.messages[5].id, 'Edited focus');
     await act(async () => {
       await result.current.startFromFocus(convId, 1);
     });
@@ -124,6 +128,22 @@ describe('useRoundtable', () => {
     expect(after3.messages[6].characterId).toBe('socrates');
     expect(after3.messages[7].characterId).toBe('munger');
     expect(after3.messages[8].characterId).toBe('__moderator__');
+
+    for (const [index, messages] of requests.entries()) {
+      const focus = index < 3 ? 'First topic' : 'Edited focus';
+      expect(messages[1].role).toBe('user');
+      expect(messages[1].content.startsWith(focus)).toBe(true);
+      const transcript = messages.map(m => m.content).join('\n');
+      expect(transcript.split(focus)).toHaveLength(2);
+      if (index >= 3) expect(transcript).not.toMatch(/First topic|Second topic/);
+      const system = messages[0].content;
+      if (index % 3 === 2) {
+        expect(system).toContain(MODERATOR_SYSTEM_PROMPT);
+        expect(system).not.toContain(ROUNDTABLE_SUFFIX);
+      } else {
+        expect(system).toContain(ROUNDTABLE_SUFFIX);
+      }
+    }
   });
 
   it('regenerate continues from character with moderator', async () => {

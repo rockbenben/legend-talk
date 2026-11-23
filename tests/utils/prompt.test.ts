@@ -48,33 +48,20 @@ describe('getLangInstruction', () => {
 });
 
 describe('buildSystemPrompt', () => {
-  const directive = ' Skip pleasantries and filler — no "great question", no unnecessary preamble. Get straight to your perspective. Stay on topic.';
-  const embodiment = ' Speak in the first person, in character, with the vocabulary and cadence of this figure — never as a commentator describing them from outside.';
-
-  it('concatenates prompt, embodiment, directive, and lang instruction', () => {
-    const result = buildSystemPrompt('You are Socrates.', 'en');
-    expect(result).toBe('You are Socrates.' + embodiment + directive + ' Always respond in English.');
+  it.each([
+    ['single chat', ''],
+    ['roundtable', ROUNDTABLE_SUFFIX],
+  ])('preserves third-person narration in %s', (_mode, suffix) => {
+    const persona = 'Describe the scene in the third person.';
+    const result = buildSystemPrompt(persona, 'zh', suffix);
+    expect(result.startsWith(persona + suffix)).toBe(true);
+    expect(result).not.toMatch(/first[ -]person/i);
+    expect(result.endsWith(getLangInstruction('zh'))).toBe(true);
   });
 
-  it('includes suffix when provided', () => {
-    const result = buildSystemPrompt('You are Socrates.', 'en', ROUNDTABLE_SUFFIX);
-    expect(result).toBe('You are Socrates.' + embodiment + ROUNDTABLE_SUFFIX + directive + ' Always respond in English.');
-  });
-
-  it('uses Chinese instruction when lang is "zh"', () => {
-    const result = buildSystemPrompt('You are Socrates.', 'zh');
-    expect(result).toBe('You are Socrates.' + embodiment + directive + ' Always respond in Simplified Chinese (简体中文).');
-  });
-
-  it('defaults suffix to empty string', () => {
-    const withExplicit = buildSystemPrompt('Prompt.', 'en', '');
-    const withDefault = buildSystemPrompt('Prompt.', 'en');
-    expect(withExplicit).toBe(withDefault);
-  });
-
-  it('skips embodiment for the moderator', () => {
-    const result = buildSystemPrompt('You are the moderator.', 'en', '', false);
-    expect(result).toBe('You are the moderator.' + directive + ' Always respond in English.');
+  it('only includes roundtable instructions when supplied', () => {
+    expect(buildSystemPrompt('You are Socrates.', 'en')).not.toContain(ROUNDTABLE_SUFFIX.trim());
+    expect(buildSystemPrompt('You are Socrates.', 'en', ROUNDTABLE_SUFFIX)).toContain(ROUNDTABLE_SUFFIX);
   });
 });
 

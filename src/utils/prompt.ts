@@ -5,16 +5,13 @@ import type { LLMAdapter } from '../types';
 import { findProvider } from '../adapters/providerCatalog.generated';
 import { OpenAICompatibleAdapter } from '../adapters/openai-compatible';
 import { STALL_TIMEOUT_MS } from '../adapters/sse';
-const DIRECTIVE = ' Skip pleasantries and filler — no "great question", no unnecessary preamble. Get straight to your perspective. Stay on topic.';
-const CHARACTER_EMBODIMENT = ' Speak in the first person, in character, with the vocabulary and cadence of this figure — never as a commentator describing them from outside.';
+const DIRECTIVE = ' Address the topic directly, using the role and voice described above. Skip pleasantries and filler.';
 
-export const ROUNDTABLE_SUFFIX = `\n\nYou are one voice in a roundtable on a specific question. Your primary task: advance YOUR own answer to the question. Other speakers are context — the question itself is the target, not them.
+export const ROUNDTABLE_SUFFIX = `\n\nYou are a participant in a roundtable. The chair sets the topic at the start of the opening user message. Check other speakers' assumptions against the chair's stated facts before building on them.
 
-Open your turn with your own substantive claim about the topic. Do NOT open with "X said…", "Y is right that…", or by labeling and ranking other participants' positions. Reference another speaker only when doing so directly sharpens a specific point of your own — a concrete counterexample, an overlooked case, a hidden assumption you want to name. Never as a way to play referee or summarize who thinks what.
+Start your first paragraph with the claim itself or a question that tests a specific premise. Skip greetings, praise for earlier speakers, and announcements of what you intend to discuss.
 
-Each turn must add something new to the answer: a sharper angle, an example, a layer no one has touched. Do not repeat arguments already made, yours or others'. Never predict what someone who hasn't spoken will say. Never conclude, summarize, or end the discussion.
-
-Keep each response concise — 2 to 4 focused paragraphs. Depth over length. If your character's voice instructions conflict with this format, follow this format — keep the voice in word choice, not in length.`;
+Use the next paragraph to test that idea against a concrete case or draw out a new consequence. Connect to an earlier speaker only where it advances your point. Speak only for yourself and leave the synthesis to the moderator. Write 2 to 4 focused paragraphs in your usual vocabulary and sentence rhythm.`;
 
 export const MODERATOR_SYSTEM_PROMPT = `You are the moderator of this roundtable. You do not hold a position. The chair (the user) opens the session and sets the topic; they may intervene to redirect, but on most turns you run the discussion between their interventions. Your job each round: distill what was said about the topic, and pose the question that pulls the next round deeper.
 
@@ -42,8 +39,8 @@ export function getLangInstruction(lang: string): string {
   return ` Always respond in ${name}.`;
 }
 
-export function buildSystemPrompt(characterPrompt: string, lang: string, suffix = '', embody = true): string {
-  return characterPrompt + (embody ? CHARACTER_EMBODIMENT : '') + suffix + DIRECTIVE + getLangInstruction(lang);
+export function buildSystemPrompt(rolePrompt: string, lang: string, suffix = ''): string {
+  return rolePrompt + suffix + DIRECTIVE + getLangInstruction(lang);
 }
 
 /**

@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "اسأل {{name}}…",
     "pickPanelistsFirst": "اختر المشاركين أولًا",
     "send": "إرسال",
+    "jumpLatest": "إلى أحدث الرسائل",
     "thinking": "…جارٍ التفكير",
     "stop": "إيقاف",
     "newChat": "محادثة جديدة",
@@ -137,12 +138,17 @@
     "removeParticipant": "إزالة",
     "roundPreparing": "الجولة {{current}}/{{total}} — جارٍ التحضير…",
     "focus": "المحور",
+    "updateFocus": "تحديث محور النقاش",
     "moderatorSynthesizing": "الجولة {{current}}/{{total}} — جارٍ التلخيص…",
     "roundLabel": "الجولة {{n}}",
     "roundsHint": "جولة = يتحدث كل مشارك مرة واحدة بالترتيب."
   },
   "settings": {
     "title": "الإعدادات",
+    "connection": "الاتصال بالنموذج",
+    "testingConnection": "جارٍ اختبار الاتصال…",
+    "advancedConnection": "إعدادات الاتصال المتقدمة",
+    "changesSaved": "تُحفظ التغييرات تلقائيًا",
     "general": "عام",
     "defaultProvider": "المزوّد",
     "provider": "المزوّد",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "محادثة مشتركة",
+    "invalidLink": "هذا الرابط غير صالح أو انتهت صلاحيته.",
     "startOwn": "ابدأ محادثتك الخاصة"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "تأكيد",
     "unknown": "غير معروف",
     "cancel": "إلغاء",
+    "delete": "حذف",
     "clearSelection": "مسح التحديد",
     "save": "حفظ",
     "collapse": "إخفاء",

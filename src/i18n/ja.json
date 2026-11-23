@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "{{name}} に質問する…",
     "pickPanelistsFirst": "まずパネリストを選んでください",
     "send": "送信",
+    "jumpLatest": "最新のメッセージへ",
     "thinking": "考え中…",
     "stop": "停止",
     "newChat": "新しい対話",
@@ -137,12 +138,17 @@
     "removeParticipant": "削除",
     "roundPreparing": "ラウンド{{current}}/{{total}} — 準備中…",
     "focus": "焦点",
+    "updateFocus": "論点を更新",
     "moderatorSynthesizing": "ラウンド{{current}}/{{total}} — まとめ中…",
     "roundLabel": "第{{n}}ラウンド",
     "roundsHint": "1ラウンド＝各パネリストが順に1回発言します"
   },
   "settings": {
     "title": "設定",
+    "connection": "モデル接続",
+    "testingConnection": "接続をテスト中…",
+    "advancedConnection": "詳細な接続設定",
+    "changesSaved": "変更は自動で保存されます",
     "general": "一般",
     "defaultProvider": "プロバイダー",
     "provider": "プロバイダー",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "共有された対話",
+    "invalidLink": "共有リンクが無効か、期限切れです。",
     "startOwn": "自分の対話を始める"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "確認",
     "unknown": "不明",
     "cancel": "キャンセル",
+    "delete": "削除",
     "clearSelection": "選択をクリア",
     "save": "保存",
     "collapse": "折りたたむ",

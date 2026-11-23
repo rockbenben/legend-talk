@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "{{name}}’a bir soru sor…",
     "pickPanelistsFirst": "Önce katılımcıları seçin",
     "send": "Gönder",
+    "jumpLatest": "Son mesajlara git",
     "thinking": "Düşünüyor…",
     "stop": "Durdur",
     "newChat": "Yeni sohbet",
@@ -137,12 +138,17 @@
     "removeParticipant": "Kaldır",
     "roundPreparing": "Tur {{current}}/{{total}} — hazırlanıyor…",
     "focus": "Odak",
+    "updateFocus": "Odağı güncelle",
     "moderatorSynthesizing": "Tur {{current}}/{{total}} — özetleniyor…",
     "roundLabel": "{{n}}. Tur",
     "roundsHint": "Bir tur = her panelist sırayla bir kez konuşur."
   },
   "settings": {
     "title": "Ayarlar",
+    "connection": "Model bağlantısı",
+    "testingConnection": "Bağlantı sınanıyor…",
+    "advancedConnection": "Gelişmiş bağlantı ayarları",
+    "changesSaved": "Değişiklikler otomatik kaydedilir",
     "general": "Genel",
     "defaultProvider": "Sağlayıcı",
     "provider": "Sağlayıcı",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "Paylaşılan sohbet",
+    "invalidLink": "Bu bağlantı geçersiz veya süresi dolmuş.",
     "startOwn": "Kendi sohbetinizi başlatın"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "Onayla",
     "unknown": "Bilinmeyen",
     "cancel": "İptal",
+    "delete": "Sil",
     "clearSelection": "Seçimi temizle",
     "save": "Kaydet",
     "collapse": "Daralt",

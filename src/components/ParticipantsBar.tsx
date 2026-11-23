@@ -1,6 +1,6 @@
 import { useLangPath } from '../hooks/useLangPath';
 import { useTranslation } from 'react-i18next';
-import { Button, App, Tooltip, InputNumber } from 'antd';
+import { Button, App, Tooltip } from 'antd';
 import { PlusOutlined, LinkOutlined, CloseOutlined } from '@ant-design/icons';
 import { Avatar } from './Avatar';
 import type { Character } from '../types';
@@ -13,16 +13,10 @@ interface ParticipantsBarProps {
   currentSpeaker: string | null;
   onAdd: () => void;
   onRemove: (charId: string) => void;
-  /** Rounds the next run will discuss. Lives here, next to who is at the
-   *  table — in the title bar it sat in the opposite corner from every
-   *  control that consumes it, and cost ~100px of title on mobile. */
-  rounds: number;
-  onRoundsChange: (n: number) => void;
 }
 
 export function ParticipantsBar({
   characters, conversationCharIds, isMulti, isGenerating, currentSpeaker, onAdd, onRemove,
-  rounds, onRoundsChange,
 }: ParticipantsBarProps) {
   const { t } = useTranslation();
   const lp = useLangPath();
@@ -76,21 +70,6 @@ export function ParticipantsBar({
               }}
             />
           </Tooltip>
-          {isMulti && (
-            <Tooltip title={t('roundtable.roundsHint')} trigger={['hover', 'focus']}>
-              <label className="lt-round-count">
-                <span>{t('roundtable.rounds')}</span>
-                <InputNumber
-                  min={1}
-                  max={10}
-                  aria-label={t('roundtable.rounds')}
-                  value={rounds}
-                  onChange={(v) => { if (typeof v === 'number') onRoundsChange(Math.max(1, Math.min(10, v))); }}
-                  style={{ width: 60 }}
-                />
-              </label>
-            </Tooltip>
-          )}
         </div>
       )}
     </div>

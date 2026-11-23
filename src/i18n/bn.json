@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "{{name}}-কে কিছু জিজ্ঞাসা করুন…",
     "pickPanelistsFirst": "প্রথমে অংশগ্রহণকারী বেছে নিন",
     "send": "পাঠান",
+    "jumpLatest": "সর্বশেষ বার্তায় যান",
     "thinking": "ভাবছে…",
     "stop": "থামুন",
     "newChat": "নতুন কথোপকথন",
@@ -137,12 +138,17 @@
     "removeParticipant": "সরান",
     "roundPreparing": "রাউন্ড {{current}}/{{total}} — প্রস্তুত হচ্ছে…",
     "focus": "কেন্দ্র",
+    "updateFocus": "আলোচনার কেন্দ্র বদলান",
     "moderatorSynthesizing": "রাউন্ড {{current}}/{{total}} — সারসংক্ষেপ…",
     "roundLabel": "রাউন্ড {{n}}",
     "roundsHint": "একটি রাউন্ড = অংশগ্রহণকারীরা পালা করে একবার করে বোলেন।"
   },
   "settings": {
     "title": "সেটিংস",
+    "connection": "মডেলের সংযোগ",
+    "testingConnection": "সংযোগ পরীক্ষা করা হচ্ছে…",
+    "advancedConnection": "উন্নত সংযোগ সেটিংস",
+    "changesSaved": "পরিবর্তন স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়",
     "general": "সাধারণ",
     "defaultProvider": "প্রদানকারী",
     "provider": "প্রোভাইডার",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "শেয়ারকৃত কথোপকথন",
+    "invalidLink": "এই লিঙ্কটি অকার্যকর বা এর মেয়াদ শেষ হয়েছে।",
     "startOwn": "আপনার নিজের কথোপকথন শুরু করুন"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "নিশ্চিত করুন",
     "unknown": "অজানা",
     "cancel": "বাতিল",
+    "delete": "মুছুন",
     "clearSelection": "নির্বাচন মুছুন",
     "save": "সংরক্ষণ",
     "collapse": "সংকুচিত",

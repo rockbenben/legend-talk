@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "向 {{name}} 提问…",
     "pickPanelistsFirst": "先挑选嘉宾，再开始提问",
     "send": "发送",
+    "jumpLatest": "回到最新",
     "thinking": "思考中…",
     "stop": "停止",
     "newChat": "新对话",
@@ -137,12 +138,17 @@
     "removeParticipant": "移除",
     "roundPreparing": "第 {{current}}/{{total}} 轮 — 准备中…",
     "focus": "讨论焦点",
+    "updateFocus": "更新焦点",
     "moderatorSynthesizing": "第 {{current}}/{{total}} 轮 — 总结中…",
     "roundLabel": "第 {{n}} 轮",
     "roundsHint": "一轮 = 每位嘉宾依次发言一次。"
   },
   "settings": {
     "title": "设置",
+    "connection": "模型连接",
+    "testingConnection": "正在测试连接…",
+    "advancedConnection": "高级连接设置",
+    "changesSaved": "更改会自动保存",
     "general": "常规",
     "defaultProvider": "当前服务商",
     "provider": "服务商",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "分享的对话",
+    "invalidLink": "此分享链接无效或已过期。",
     "startOwn": "开始你自己的对话"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "确认",
     "unknown": "未知",
     "cancel": "取消",
+    "delete": "删除",
     "clearSelection": "清空已选嘉宾",
     "save": "保存",
     "collapse": "收起",

@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "向 {{name}} 提問…",
     "pickPanelistsFirst": "先挑選嘉賓，再開始提問",
     "send": "傳送",
+    "jumpLatest": "回到最新",
     "thinking": "思考中…",
     "stop": "停止",
     "newChat": "新對話",
@@ -137,12 +138,17 @@
     "removeParticipant": "移除",
     "roundPreparing": "第 {{current}}/{{total}} 輪 — 準備中…",
     "focus": "討論焦點",
+    "updateFocus": "更新焦點",
     "moderatorSynthesizing": "第 {{current}}/{{total}} 輪 — 總結中…",
     "roundLabel": "第 {{n}} 輪",
     "roundsHint": "一輪 = 每位嘉賓依次發言一次。"
   },
   "settings": {
     "title": "設定",
+    "connection": "模型連線",
+    "testingConnection": "正在測試連線…",
+    "advancedConnection": "進階連線設定",
+    "changesSaved": "變更會自動儲存",
     "general": "一般",
     "defaultProvider": "當前服務商",
     "provider": "服務商",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "分享的對話",
+    "invalidLink": "此分享連結無效或已過期。",
     "startOwn": "開始你自己的對話"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "確認",
     "unknown": "未知",
     "cancel": "取消",
+    "delete": "刪除",
     "clearSelection": "清除已選來賓",
     "save": "儲存",
     "collapse": "收起",

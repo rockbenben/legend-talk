@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "Fai una domanda a {{name}}…",
     "pickPanelistsFirst": "Prima scegli i partecipanti",
     "send": "Invia",
+    "jumpLatest": "Vai ai messaggi recenti",
     "thinking": "Sto pensando…",
     "stop": "Ferma",
     "newChat": "Nuova conversazione",
@@ -142,12 +143,17 @@
     "removeParticipant": "Rimuovi",
     "roundPreparing": "Turno {{current}}/{{total}} — preparazione…",
     "focus": "Focus",
+    "updateFocus": "Aggiorna il tema",
     "moderatorSynthesizing": "Turno {{current}}/{{total}} — riassumendo…",
     "roundLabel": "Turno {{n}}",
     "roundsHint": "Un turno = ogni partecipante interviene una volta, a rotazione."
   },
   "settings": {
     "title": "Impostazioni",
+    "connection": "Connessione al modello",
+    "testingConnection": "Verifica della connessione…",
+    "advancedConnection": "Impostazioni avanzate di connessione",
+    "changesSaved": "Le modifiche vengono salvate automaticamente",
     "general": "Generale",
     "defaultProvider": "Provider",
     "provider": "Provider",
@@ -199,6 +205,7 @@
   },
   "shared": {
     "title": "Conversazione condivisa",
+    "invalidLink": "Questo link non è valido o è scaduto.",
     "startOwn": "Inizia la tua conversazione"
   },
   "common": {
@@ -209,6 +216,7 @@
     "confirm": "Conferma",
     "unknown": "Sconosciuto",
     "cancel": "Annulla",
+    "delete": "Elimina",
     "clearSelection": "Cancella selezione",
     "save": "Salva",
     "collapse": "Mostra meno",

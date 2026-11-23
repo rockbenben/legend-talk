@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "Задайте вопрос {{name}}…",
     "pickPanelistsFirst": "Сначала выберите участников",
     "send": "Отправить",
+    "jumpLatest": "К последним сообщениям",
     "thinking": "Думаю…",
     "stop": "Стоп",
     "newChat": "Новый диалог",
@@ -143,12 +144,17 @@
     "removeParticipant": "Удалить",
     "roundPreparing": "Раунд {{current}}/{{total}} — подготовка…",
     "focus": "Фокус",
+    "updateFocus": "Обновить тему",
     "moderatorSynthesizing": "Раунд {{current}}/{{total}} — подведение итогов…",
     "roundLabel": "Раунд {{n}}",
     "roundsHint": "Один раунд = каждый участник выступает один раз по очереди."
   },
   "settings": {
     "title": "Настройки",
+    "connection": "Подключение к модели",
+    "testingConnection": "Проверка подключения…",
+    "advancedConnection": "Расширенные настройки подключения",
+    "changesSaved": "Изменения сохраняются автоматически",
     "general": "Общие",
     "defaultProvider": "Провайдер",
     "provider": "Провайдер",
@@ -200,6 +206,7 @@
   },
   "shared": {
     "title": "Общий диалог",
+    "invalidLink": "Ссылка недействительна или устарела.",
     "startOwn": "Начать свой диалог"
   },
   "common": {
@@ -210,6 +217,7 @@
     "confirm": "Подтвердить",
     "unknown": "Неизвестно",
     "cancel": "Отмена",
+    "delete": "Удалить",
     "clearSelection": "Очистить выбор",
     "save": "Сохранить",
     "collapse": "Свернуть",

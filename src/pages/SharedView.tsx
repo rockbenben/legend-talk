@@ -2,15 +2,14 @@ import { useLangPath } from '../hooks/useLangPath';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Button, Spin, Typography, Space } from 'antd';
+import { Spin } from 'antd';
 import { ArrowRightOutlined } from '@ant-design/icons';
 import { MessageBubble } from '../components/MessageBubble';
+import { Avatar } from '../components/Avatar';
 import { presetCharacters } from '../characters/presets';
 import { decompressFromBase64 } from '../utils/compress';
-import { COLUMN, COLUMN_PADDING } from '../utils/layout';
+import { COLUMN } from '../utils/layout';
 import { useSettingsStore } from '../stores/settings';
-
-const { Title, Text } = Typography;
 
 interface SharedMessage {
   role: 'user' | 'character';
@@ -57,7 +56,7 @@ export function SharedView() {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     const reject = () => {
-      if (!controller.signal.aborted) setError(t('common.error', { message: '' }));
+      if (!controller.signal.aborted) setError(t('common.error', { message: t('shared.invalidLink') }));
     };
 
     // Successful JSON.parse doesn't guarantee a well-formed payload (old or
@@ -87,23 +86,27 @@ export function SharedView() {
     return cancel;
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const startOwn = (
+    <Link className="lt-public-cta" to={lp('/chat')}>
+      {t('shared.startOwn')}
+      <ArrowRightOutlined className="rtl:-scale-x-100" />
+    </Link>
+  );
+
   if (error) {
     return (
-      <Space orientation="vertical" align="center" size="middle" style={{ width: '100%', height: '100%', justifyContent: 'center', display: 'flex' }}>
-        <Text type="danger">{error}</Text>
-        <Link to={lp('/chat')}>
-          <Button type="primary" icon={<ArrowRightOutlined className="rtl:-scale-x-100" />} iconPlacement="end">
-            {t('shared.startOwn')}
-          </Button>
-        </Link>
-      </Space>
+      <div className="lt-public-state">
+        <h1>{t('shared.title')}</h1>
+        <p role="alert">{error}</p>
+        {startOwn}
+      </div>
     );
   }
 
   if (!shared) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-        <Spin />
+      <div className="lt-public-state" aria-busy="true">
+        <Spin aria-label={t('shared.title')} />
       </div>
     );
   }
@@ -112,57 +115,65 @@ export function SharedView() {
     .map((id) => presetCharacters.find((c) => c.id === id))
     .filter(Boolean) as NonNullable<ReturnType<typeof presetCharacters.find>>[];
 
-  const isMulti = characters.length > 1;
+  const isMulti = shared.characters.length > 1;
 
   const displayTitle = shared.title
     || characters.map((c) => t(`characters.${c.id}.name`)).join(', ')
     || t('shared.title');
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--ant-color-border-secondary)' }}>
-        <Text type="secondary" style={{ fontSize: 12 }}>{t('shared.title')}</Text>
-        <Title level={4} className="display-serif lt-title" style={{ margin: 0 }}>
-          {displayTitle}
-        </Title>
-      </div>
+  let round = 1;
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: COLUMN_PADDING }}>
-        {/* 880, not 1200 — the same measure ChatView sets its transcript to.
-            The marginal speaker label is sized against this column. */}
-        <div className="lt-column" style={COLUMN}>
-          {shared.messages.map((msg, idx) => {
-            // Share data comes from a URL and may be tampered — skip malformed items
-            // so a single bad entry can't crash the whole view.
-            if (!msg || typeof msg.content !== 'string') return null;
-            const msgChar = msg.characterId ? presetCharacters.find((c) => c.id === msg.characterId) : undefined;
-            const prev = idx > 0 ? shared.messages[idx - 1] : null;
+  return (
+    <div className="lt-public-scroll">
+      <article className="lt-public-document lt-column" style={COLUMN}>
+        <header className="lt-public-header">
+          {displayTitle !== t('shared.title') && <p>{t('shared.title')}</p>}
+          <h1>{displayTitle}</h1>
+          {characters.length > 0 && (
+            <ul className="lt-public-panelists">
+              {characters.map((char, index) => (
+                <li key={`${char.id}-${index}`}>
+                  <span aria-hidden="true"><Avatar emoji={char.avatar} color={char.color} size="xs" /></span>
+                  {t(`characters.${char.id}.name`)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </header>
+        {shared.messages.map((msg, idx) => {
+          // Links can contain malformed entries from old clients or third parties.
+          if (!msg || typeof msg.content !== 'string') return null;
+          const msgChar = msg.characterId ? presetCharacters.find((c) => c.id === msg.characterId) : undefined;
+          const prev = shared.messages[idx - 1];
+          const opensRound = isMulti && msg.role === 'character' && typeof msg.characterId === 'string' && !msg.characterId.startsWith('__') &&
+            (!prev || prev.role === 'user' || prev.characterId === '__moderator__' || prev.characterId === '__focus__');
+          if (msg.characterId === '__moderator__') round++;
+          if (msg.characterId === '__focus__') {
             return (
+              <section key={idx} className="lt-focus-card">
+                <div className="lt-focus-heading"><h2>{t('roundtable.focus')}</h2></div>
+                <p>{msg.content}</p>
+              </section>
+            );
+          }
+          return (
+            <div key={idx}>
+              {opensRound && <h2 className="lt-round-marker">{t('roundtable.roundLabel', { n: round })}</h2>}
               <MessageBubble
-                key={idx}
                 content={msg.content}
                 isUser={msg.role === 'user'}
                 avatar={msgChar?.avatar}
                 color={msgChar?.color}
-                name={isMulti && msgChar ? (t(`characters.${msgChar.id}.name`)) : undefined}
+                name={msgChar ? t(`characters.${msgChar.id}.name`) : undefined}
                 era={isMulti && msgChar ? t(`characters.${msgChar.id}.era`) : undefined}
-                dropCap={isMulti && !!msgChar && (
-                  !prev || prev.role === 'user' || prev.characterId === '__moderator__' || prev.characterId === '__focus__'
-                )}
+                dropCap={!!opensRound && !!msgChar}
                 isModerator={msg.characterId === '__moderator__'}
               />
-            );
-          })}
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 16, borderTop: '1px solid var(--ant-color-border-secondary)' }}>
-        <Link to={lp('/chat')}>
-          <Button type="primary" size="large" icon={<ArrowRightOutlined className="rtl:-scale-x-100" />} iconPlacement="end">
-            {t('shared.startOwn')}
-          </Button>
-        </Link>
-      </div>
+            </div>
+          );
+        })}
+        <footer className="lt-public-footer">{startOwn}</footer>
+      </article>
     </div>
   );
 }

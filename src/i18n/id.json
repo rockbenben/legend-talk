@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "Tanyakan sesuatu kepada {{name}}…",
     "pickPanelistsFirst": "Pilih peserta terlebih dahulu",
     "send": "Kirim",
+    "jumpLatest": "Ke pesan terbaru",
     "thinking": "Berpikir…",
     "stop": "Berhenti",
     "newChat": "Obrolan baru",
@@ -137,12 +138,17 @@
     "removeParticipant": "Hapus",
     "roundPreparing": "Ronde {{current}}/{{total}} — mempersiapkan…",
     "focus": "Fokus",
+    "updateFocus": "Perbarui fokus",
     "moderatorSynthesizing": "Ronde {{current}}/{{total}} — merangkum…",
     "roundLabel": "Ronde {{n}}",
     "roundsHint": "Satu ronde = setiap panelis berbicara sekali secara bergiliran."
   },
   "settings": {
     "title": "Pengaturan",
+    "connection": "Koneksi model",
+    "testingConnection": "Menguji koneksi…",
+    "advancedConnection": "Pengaturan koneksi lanjutan",
+    "changesSaved": "Perubahan disimpan otomatis",
     "general": "Umum",
     "defaultProvider": "Penyedia",
     "provider": "Penyedia",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "Obrolan bersama",
+    "invalidLink": "Tautan ini tidak valid atau sudah kedaluwarsa.",
     "startOwn": "Mulai obrolan Anda sendiri"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "Konfirmasi",
     "unknown": "Tidak diketahui",
     "cancel": "Batal",
+    "delete": "Hapus",
     "clearSelection": "Hapus pilihan",
     "save": "Simpan",
     "collapse": "Sembunyikan",

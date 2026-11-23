@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "{{name}} eine Frage stellen…",
     "pickPanelistsFirst": "Bitte zuerst die Teilnehmer auswählen",
     "send": "Senden",
+    "jumpLatest": "Zu den neuesten Nachrichten",
     "thinking": "Denkt nach…",
     "stop": "Stopp",
     "newChat": "Neues Gespräch",
@@ -141,12 +142,17 @@
     "removeParticipant": "Entfernen",
     "roundPreparing": "Runde {{current}}/{{total}} — Vorbereitung…",
     "focus": "Fokus",
+    "updateFocus": "Fokus aktualisieren",
     "moderatorSynthesizing": "Runde {{current}}/{{total}} — Zusammenfassung…",
     "roundLabel": "Runde {{n}}",
     "roundsHint": "Eine Runde = jedes Mitglied spricht einmal der Reihe nach."
   },
   "settings": {
     "title": "Einstellungen",
+    "connection": "Modellverbindung",
+    "testingConnection": "Verbindung wird getestet…",
+    "advancedConnection": "Erweiterte Verbindungseinstellungen",
+    "changesSaved": "Änderungen werden automatisch gespeichert",
     "general": "Allgemein",
     "defaultProvider": "Anbieter",
     "provider": "Anbieter",
@@ -198,6 +204,7 @@
   },
   "shared": {
     "title": "Geteiltes Gespräch",
+    "invalidLink": "Dieser Link ist ungültig oder abgelaufen.",
     "startOwn": "Eigenes Gespräch starten"
   },
   "common": {
@@ -208,6 +215,7 @@
     "confirm": "Bestätigen",
     "unknown": "Unbekannt",
     "cancel": "Abbrechen",
+    "delete": "Löschen",
     "clearSelection": "Auswahl aufheben",
     "save": "Speichern",
     "collapse": "Weniger",

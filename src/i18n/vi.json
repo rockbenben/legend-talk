@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "Hỏi {{name}} một câu…",
     "pickPanelistsFirst": "Hãy chọn người tham gia trước",
     "send": "Gửi",
+    "jumpLatest": "Đến tin nhắn mới nhất",
     "thinking": "Đang suy nghĩ…",
     "stop": "Dừng",
     "newChat": "Cuộc trò chuyện mới",
@@ -137,12 +138,17 @@
     "removeParticipant": "Xóa",
     "roundPreparing": "Vòng {{current}}/{{total}} — đang chuẩn bị…",
     "focus": "Trọng tâm",
+    "updateFocus": "Cập nhật trọng tâm",
     "moderatorSynthesizing": "Vòng {{current}}/{{total}} — đang tóm tắt…",
     "roundLabel": "Vòng {{n}}",
     "roundsHint": "Một vòng = mỗi thành viên phát biểu một lần theo lượt."
   },
   "settings": {
     "title": "Cài đặt",
+    "connection": "Kết nối mô hình",
+    "testingConnection": "Đang kiểm tra kết nối…",
+    "advancedConnection": "Cài đặt kết nối nâng cao",
+    "changesSaved": "Thay đổi được lưu tự động",
     "general": "Chung",
     "defaultProvider": "Nhà cung cấp",
     "provider": "Nhà cung cấp",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "Cuộc trò chuyện được chia sẻ",
+    "invalidLink": "Liên kết này không hợp lệ hoặc đã hết hạn.",
     "startOwn": "Bắt đầu cuộc trò chuyện của bạn"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "Xác nhận",
     "unknown": "Không rõ",
     "cancel": "Hủy",
+    "delete": "Xóa",
     "clearSelection": "Bỏ tất cả lựa chọn",
     "save": "Lưu",
     "collapse": "Thu gọn",

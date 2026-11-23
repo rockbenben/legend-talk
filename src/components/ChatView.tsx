@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConversationStore } from '../stores/conversations';
 import { useNavigate } from 'react-router-dom';
-import { Input, Button, Spin, Alert, Typography, Divider, Space, App } from 'antd';
-import { CopyOutlined, EditOutlined, ReloadOutlined, BranchesOutlined, ArrowRightOutlined, AimOutlined } from '@ant-design/icons';
+import { Input, InputNumber, Button, Spin, Alert, Typography, Space, Tooltip, App } from 'antd';
+import { CopyOutlined, EditOutlined, ReloadOutlined, BranchesOutlined, ArrowDownOutlined, ArrowRightOutlined, AimOutlined } from '@ant-design/icons';
 import { Virtuoso } from 'react-virtuoso';
 import { STALL_TIMEOUT_MS } from '../adapters/sse';
 import { getAdapter } from '../adapters/registry';
@@ -95,6 +95,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
   // generating spinner, and error banners as plain inline children of this same
   // scroll container.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const [showLatest, setShowLatest] = useState(false);
 
   // O(1) character lookup. Without this, `presetCharacters.find()` runs once
   // per message per re-render — O(messages × characters) = 200 × 161 ≈ 32k
@@ -215,28 +216,34 @@ export function ChatView({ conversationId }: ChatViewProps) {
    */
   const scrollToBottom = useCallback(() => {
     if (!scrollEl) return;
+    const before = scrollEl.scrollTop;
     scrollEl.scrollTop = scrollEl.scrollHeight;
     const list = contentRef.current?.querySelector('[data-testid="virtuoso-item-list"]') as HTMLElement | null;
     if (list) {
       const overflow = list.getBoundingClientRect().bottom - scrollEl.getBoundingClientRect().bottom;
       if (overflow > 0) scrollEl.scrollTop += overflow;
     }
-    rememberOwnScroll(scrollEl.scrollTop);
+    if (scrollEl.scrollTop !== before) rememberOwnScroll(scrollEl.scrollTop);
   }, [scrollEl]);
 
   useEffect(() => {
     if (!scrollEl) return;
     const onScroll = () => {
       const top = scrollEl.scrollTop;
+      const remaining = scrollEl.scrollHeight - top - scrollEl.clientHeight;
+      setShowLatest(remaining >= 120);
       // One of OUR scrolls → the gap that opened up is content that arrived,
       // which is the one thing we do want to follow. Keep following.
-      if (ownScrollTopsRef.current.some((v) => Math.abs(top - v) <= 1)) {
-        stickToBottomRef.current = true;
+      const own = ownScrollTopsRef.current;
+      const matched = own.findIndex((v) => Math.abs(top - v) <= 1);
+      if (matched >= 0) {
+        // A later reader scroll to this same offset is a separate event.
+        own.splice(0, matched + 1);
         return;
       }
+      own.length = 0;
       // 80px of slack: "close enough to the bottom to still be reading along".
-      stickToBottomRef.current =
-        scrollEl.scrollHeight - top - scrollEl.clientHeight < 80;
+      stickToBottomRef.current = remaining < 80;
     };
     scrollEl.addEventListener('scroll', onScroll, { passive: true });
     return () => scrollEl.removeEventListener('scroll', onScroll);
@@ -295,6 +302,8 @@ export function ChatView({ conversationId }: ChatViewProps) {
   // Opening a conversation starts at the newest message.
   useEffect(() => {
     stickToBottomRef.current = true;
+    ownScrollTopsRef.current = [];
+    setShowLatest(false);
     if (scrollEl) {
       scrollToBottom();
       // This jump fires a scroll event too. The transcript is still short at
@@ -371,6 +380,12 @@ export function ChatView({ conversationId }: ChatViewProps) {
   const isMulti = conversation.characters.length > 1;
   const { isGenerating, error } = isMulti ? roundtable : singleChat;
   const stopGenerating = isMulti ? roundtable.stop : singleChat.stop;
+  const isWorking = isGenerating || isSummarizing;
+  const hasUserTopic = conversation.messages.some((msg) => msg.role === 'user');
+  let lastIndex = conversation.messages.length - 1;
+  while (conversation.messages[lastIndex]?.characterId === '__summarize__') lastIndex--;
+  const lastMessage = conversation.messages[lastIndex];
+  const pendingFocus = isMulti && lastMessage?.characterId === '__focus__' ? lastMessage : undefined;
 
   const characters = conversation.characters
     .map((id) => presetCharacters.find((c) => c.id === id))
@@ -390,6 +405,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
 
   const handleSend = (content: string) => {
     setPendingRetryMsgId(null);
+    stickToBottomRef.current = true;
     // A template roundtable is BORN named after the template ("哲学辩论"), so the
     // topic it actually discusses never reaches the title — and two roundtables
     // from the same template are indistinguishable in the sidebar. The first
@@ -548,7 +564,6 @@ export function ChatView({ conversationId }: ChatViewProps) {
   const renderMessage = (idx: number, msg: Message): React.ReactNode => {
     const msgChar = msg.characterId ? charMap.get(msg.characterId) : undefined;
     const prevMsg = idx > 0 ? conversation.messages[idx - 1] : null;
-    const showDivider = isMulti && msg.role === 'user' && prevMsg?.role === 'character';
     // A character speech right after a moderator synthesis opens a new round —
     // typeset a「第 N 轮」rule like the printed proceedings. The FIRST round
     // opens after the topic (or the focus card that absorbed it) — a chaptered
@@ -571,81 +586,45 @@ export function ChatView({ conversationId }: ChatViewProps) {
     const afterSpeech = msg.role === 'user' || msg.characterId === '__moderator__' ? '' : ' lt-after-speech';
 
     if (msg.characterId === '__focus__') {
-      const isLast = idx === conversation.messages.length - 1;
       const isEditing = editingMsgId === msg.id;
-      const interactive = isLast && !isGenerating && !isSummarizing;
+      const interactive = pendingFocus?.id === msg.id && !isWorking;
       return (
-        <Alert
-          type="info"
-          icon={<AimOutlined />}
-          showIcon
-          style={{ margin: '12px 0' }}
-          title={
-            <Space orientation="vertical" style={{ width: '100%' }}>
-              <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                <Text strong>{t('roundtable.focus')}</Text>
-                {interactive && !isEditing && (
-                  <Button type="text" size="small" icon={<EditOutlined />} onClick={() => { setEditingMsgId(msg.id); setEditingMsgValue(msg.content); }} />
-                )}
-              </Space>
-              {isEditing ? (
-                <>
-                  <Input.TextArea autoFocus autoSize={{ minRows: 2 }} value={editingMsgValue} onChange={(e) => setEditingMsgValue(e.target.value)} />
-                  <Space style={{ justifyContent: 'flex-end', width: '100%' }}>
-                    <Button size="small" onClick={() => setEditingMsgId(null)}>{t('common.cancel')}</Button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      onClick={() => {
-                        if (editingMsgValue.trim()) {
-                          useConversationStore.getState().updateMessageContent(conversationId, msg.id, editingMsgValue.trim());
-                        }
-                        setEditingMsgId(null);
-                      }}
-                    >
-                      {t('common.save')}
-                    </Button>
-                  </Space>
-                </>
-              ) : (
-                <>
-                  <Text style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</Text>
-                  {interactive && (
-                    <div style={{ textAlign: 'end' }}>
-                      <Button
-                        size="small"
-                        type="primary"
-                        icon={<ArrowRightOutlined className="rtl:-scale-x-100" />}
-                        iconPlacement="end"
-                        onClick={() => roundtable.startFromFocus(conversationId, rounds)}
-                      >
-                        {t('roundtable.start')}
-                      </Button>
-                    </div>
-                  )}
-                </>
-              )}
-            </Space>
-          }
-        />
+        <section className="lt-focus-card" aria-label={t('roundtable.focus')}>
+          <div className="lt-focus-heading">
+            <h2><AimOutlined /> {t('roundtable.focus')}</h2>
+            {interactive && !isEditing && (
+              <Button type="text" size="small" icon={<EditOutlined />} onClick={() => { setEditingMsgId(msg.id); setEditingMsgValue(msg.content); }}>
+                {t('chat.edit')}
+              </Button>
+            )}
+          </div>
+          {isEditing ? (
+            <>
+              <Input.TextArea autoFocus autoSize={{ minRows: 2, maxRows: 8 }} aria-label={t('roundtable.focus')} value={editingMsgValue} onChange={(e) => setEditingMsgValue(e.target.value)} />
+              <div className="lt-focus-edit-actions">
+                <Button size="small" onClick={() => setEditingMsgId(null)}>{t('common.cancel')}</Button>
+                <Button
+                  size="small"
+                  type="primary"
+                  disabled={!editingMsgValue.trim()}
+                  onClick={() => {
+                    useConversationStore.getState().updateMessageContent(conversationId, msg.id, editingMsgValue.trim());
+                    setEditingMsgId(null);
+                  }}
+                >
+                  {t('common.save')}
+                </Button>
+              </div>
+            </>
+          ) : <p>{msg.content}</p>}
+        </section>
       );
     }
 
     return (
       <div>
-        {showDivider && (
-          <Divider plain>
-            <Text type="secondary" className="display-serif lt-round-rule">
-              {t('roundtable.discussionComplete')}
-            </Text>
-          </Divider>
-        )}
         {showRoundRule && (
-          <Divider plain style={{ marginTop: 36 }}>
-            <Text type="secondary" className="display-serif lt-round-rule">
-              {t('roundtable.roundLabel', { n: roundNo })}
-            </Text>
-          </Divider>
+          <h2 className="lt-round-marker">{t('roundtable.roundLabel', { n: roundNo })}</h2>
         )}
         <div className="group">
           {editingMsgId === msg.id ? (
@@ -664,9 +643,9 @@ export function ChatView({ conversationId }: ChatViewProps) {
                     setEditingMsgId(null);
                   }}
                 >
-                  {t('chat.send')}
+                  {t('common.save')}
                 </Button>
-                <Button size="small" onClick={() => setEditingMsgId(null)}>✕</Button>
+                <Button size="small" onClick={() => setEditingMsgId(null)}>{t('common.cancel')}</Button>
               </Space>
             </div>
           ) : (
@@ -675,7 +654,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
               isUser={msg.role === 'user'}
               avatar={msgChar?.avatar || (isAnalysisMsg(msg.characterId) ? (ANALYSIS_META[msg.characterId!]?.emoji || '📋') : undefined)}
               color={msgChar?.color || (isAnalysisMsg(msg.characterId) ? 'blue' : undefined)}
-              name={isMulti && msgChar ? t(`characters.${msgChar.id}.name`) : (isAnalysisMsg(msg.characterId) ? t(ANALYSIS_META[msg.characterId!]?.labelKey || 'chat.summarize') : undefined)}
+              name={msgChar ? t(`characters.${msgChar.id}.name`) : (isAnalysisMsg(msg.characterId) ? t(ANALYSIS_META[msg.characterId!]?.labelKey || 'chat.summarize') : undefined)}
               era={isMulti && msgChar ? t(`characters.${msgChar.id}.era`) : undefined}
               dropCap={isMulti && !!msgChar && (
                 prevMsg?.role === 'user' || prevMsg?.characterId === '__moderator__' || prevMsg?.characterId === '__focus__'
@@ -772,7 +751,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
       )}
 
       <header className="lt-chat-header" style={{ padding: GUTTER }}>
-        <div className="lt-chat-header-inner" style={COLUMN}>
+        <div className="lt-chat-header-inner lt-column" style={COLUMN}>
           <div className="lt-chat-title-row">
             {editingTitle ? (
               <Input
@@ -787,8 +766,20 @@ export function ChatView({ conversationId }: ChatViewProps) {
             ) : (
               <>
                 <h1 className="lt-chat-title" title={displayTitle}>{displayTitle}</h1>
-                <Button type="text" icon={<EditOutlined />} onClick={startEditTitle} aria-label={t('chat.rename')} title={t('chat.rename')} />
+                <Button className="lt-chat-rename" type="text" icon={<EditOutlined />} onClick={startEditTitle} aria-label={t('chat.rename')} title={t('chat.rename')} />
               </>
+            )}
+            {!editingTitle && (
+              <ActionBar
+                key={conversationId}
+                conversation={conversation}
+                characters={characters}
+                displayTitle={displayTitle}
+                busy={isWorking}
+                shareStatus={shareStatus}
+                onSummarize={handleSummarize}
+                onShare={handleShare}
+              />
             )}
           </div>
           <ParticipantsBar
@@ -797,8 +788,6 @@ export function ChatView({ conversationId }: ChatViewProps) {
             isMulti={isMulti}
             isGenerating={isGenerating}
             currentSpeaker={roundtable.currentSpeaker}
-            rounds={rounds}
-            onRoundsChange={setRounds}
             onAdd={() => setShowPicker(true)}
             onRemove={(charId) => {
               if (conversation.characters.length <= 1) return;
@@ -829,7 +818,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
       {/* Messages */}
       {/* One hairline closes the transcript — without it a long conversation
           scrolls up to touch the action row with no boundary. */}
-      <div ref={setScrollEl} style={{ flex: 1, overflowY: 'auto', padding: COLUMN_PADDING, borderBottom: '1px solid var(--lt-rule-faint)' }}>
+      <div ref={setScrollEl} className="lt-chat-transcript" style={{ padding: COLUMN_PADDING }}>
         <div ref={contentRef} className="lt-column" style={COLUMN}>
           {/* No panel yet. The topic is on record — say so, and give the one
               step that moves things forward. The old copy here was a spinner
@@ -1008,77 +997,101 @@ export function ChatView({ conversationId }: ChatViewProps) {
 
       {/* Action row + composer share the transcript's column — otherwise the
           reader writes into a full-width field under a centered document. */}
-      <div style={{ padding: GUTTER }}>
-      <div className="lt-column" style={COLUMN}>
-      {/* Status + Stop sit BELOW the scroll container, not after the Virtuoso
-          list inside it: with customScrollParent the list root carries an
-          explicit height that lags the streaming message's growth by a frame,
-          so a flow sibling gets painted over the text still being written.
-          Down here it also stays reachable without scrolling — and ActionBar
-          renders null while generating, so it costs no extra row. */}
-      {isGenerating && (
-        <Space size="small" style={{ padding: '8px 0 0' }}>
-          <Spin size="small" />
-          <Text type="secondary">
-            {isMulti && roundtable.currentRound
-              ? roundtable.currentSpeaker === '__moderator__'
-                ? t('roundtable.moderatorSynthesizing', { current: roundtable.currentRound, total: roundtable.totalRounds })
-                : speakerChar
-                  ? t('roundtable.roundProgress', { current: roundtable.currentRound, total: roundtable.totalRounds, name: t(`characters.${speakerChar.id}.name`) })
-                  : t('roundtable.roundPreparing', { current: roundtable.currentRound, total: roundtable.totalRounds })
-              : t('chat.thinking')}
-          </Text>
-          <Button danger size="small" onClick={stopGenerating}>{t('chat.stop')}</Button>
-        </Space>
-      )}
-      <ActionBar
-        conversation={conversation}
-        characters={characters}
-        displayTitle={displayTitle}
-        isMulti={isMulti}
-        isGenerating={isGenerating}
-        isSummarizing={isSummarizing}
-        rounds={rounds}
-        shareStatus={shareStatus}
-        onContinue={() => roundtable.addRounds(conversationId, rounds)}
-        onSummarize={handleSummarize}
-        onShare={handleShare}
-        onStopSummarize={() => summarizeAbortRef.current?.abort()}
-      />
-      {shareStatus === 'tooLong' && (
-        <Alert
-          type="warning"
-          showIcon
-          closable
-          onClose={() => setShareStatus('idle')}
-          title={`${t('chat.shareTooLong')} — ${t('chat.shareTooLongHint')}`}
-          style={{ margin: '4px 0' }}
-        />
-      )}
-      <ChatInput
-        key={conversationId}
-        onSend={handleSend}
-        // Nobody at the table = nobody to talk to. Leaving the composer live
-        // there let the user type into a trap: the send failed with a generic
-        // "something went wrong" because there was no character to answer.
-        disabled={isGenerating || isSummarizing || conversation.characters.length === 0}
-        placeholder={
-          conversation.characters.length === 0
-            ? t('chat.pickPanelistsFirst')
-            : !isMulti && firstChar
-              // One-on-one: name the thinker. "Adjust the discussion focus" is a
-              // roundtable affordance — a single voice has no focus to steer.
-              ? t('chat.inputPlaceholderSingle', { name: t(`characters.${firstChar.id}.name`) })
-              : isMulti && conversation.messages.length === 0
-                // A roundtable that has not started yet has no focus to steer
-                // either — the focus card only exists from the first directive
-                // on. Offer the first question instead.
-                ? t('chat.inputPlaceholderFirst')
-                : t('chat.inputPlaceholder')
-        }
-      />
-      </div>
-      </div>
+      <footer className="lt-chat-footer" style={{ padding: GUTTER }}>
+        <div className="lt-column" style={COLUMN}>
+          {(isWorking || isMulti || showLatest) && (
+            <div className="lt-chat-controls">
+              {isWorking ? (
+                <div className="lt-chat-progress">
+                  <Spin size="small" />
+                  <span role="status">
+                    {isSummarizing ? t('chat.summarizing') : isMulti && roundtable.currentRound
+                      ? roundtable.currentSpeaker === '__moderator__'
+                        ? t('roundtable.moderatorSynthesizing', { current: roundtable.currentRound, total: roundtable.totalRounds })
+                        : speakerChar
+                          ? t('roundtable.roundProgress', { current: roundtable.currentRound, total: roundtable.totalRounds, name: t(`characters.${speakerChar.id}.name`) })
+                          : t('roundtable.roundPreparing', { current: roundtable.currentRound, total: roundtable.totalRounds })
+                      : t('chat.thinking')}
+                  </span>
+                  <Button danger size="small" onClick={isSummarizing ? () => summarizeAbortRef.current?.abort() : stopGenerating}>{t('chat.stop')}</Button>
+                </div>
+              ) : pendingFocus ? (
+                <Button
+                  className="lt-main-action"
+                  type="primary"
+                  disabled={editingMsgId === pendingFocus.id || !pendingFocus.content.trim()}
+                  onClick={() => roundtable.startFromFocus(conversationId, rounds)}
+                >
+                  {t('roundtable.start')}
+                </Button>
+              ) : isMulti && hasUserTopic ? (
+                <Button onClick={() => roundtable.addRounds(conversationId, rounds)}>
+                  {t('roundtable.continue', { count: rounds })}
+                </Button>
+              ) : null}
+              {isMulti && !isWorking && (
+                <Tooltip title={t('roundtable.roundsHint')} trigger={['hover', 'focus']}>
+                  <label className="lt-round-count">
+                    <span>{t('roundtable.rounds')}</span>
+                    <InputNumber
+                      size="small"
+                      min={1}
+                      max={10}
+                      aria-label={t('roundtable.rounds')}
+                      value={rounds}
+                      onChange={(value) => { if (typeof value === 'number') setRounds(Math.max(1, Math.min(10, value))); }}
+                      style={{ width: 58 }}
+                    />
+                  </label>
+                </Tooltip>
+              )}
+              {showLatest && (
+                <Button
+                  type="text"
+                  className="lt-chat-latest"
+                  icon={<ArrowDownOutlined />}
+                  onClick={() => { stickToBottomRef.current = true; setShowLatest(false); scrollToBottom(); }}
+                >
+                  {t('chat.jumpLatest')}
+                </Button>
+              )}
+            </div>
+          )}
+          {shareStatus === 'tooLong' && (
+            <Alert
+              type="warning"
+              showIcon
+              closable
+              onClose={() => setShareStatus('idle')}
+              title={`${t('chat.shareTooLong')} — ${t('chat.shareTooLongHint')}`}
+              style={{ margin: '4px 0' }}
+            />
+          )}
+          <ChatInput
+            key={conversationId}
+            onSend={handleSend}
+            submitLabel={isMulti && hasUserTopic ? t('roundtable.updateFocus') : undefined}
+            // Nobody at the table = nobody to talk to. Leaving the composer live
+            // there let the user type into a trap: the send failed with a generic
+            // "something went wrong" because there was no character to answer.
+            disabled={isGenerating || isSummarizing || conversation.characters.length === 0}
+            placeholder={
+              conversation.characters.length === 0
+                ? t('chat.pickPanelistsFirst')
+                : !isMulti && firstChar
+                  // One-on-one: name the thinker. "Adjust the discussion focus" is a
+                  // roundtable affordance — a single voice has no focus to steer.
+                  ? t('chat.inputPlaceholderSingle', { name: t(`characters.${firstChar.id}.name`) })
+                  : isMulti && conversation.messages.length === 0
+                    // A roundtable that has not started yet has no focus to steer
+                    // either — the focus card only exists from the first directive
+                    // on. Offer the first question instead.
+                    ? t('chat.inputPlaceholderFirst')
+                    : t('chat.inputPlaceholder')
+            }
+          />
+        </div>
+      </footer>
 
       {showPicker && (
         <CharacterPicker

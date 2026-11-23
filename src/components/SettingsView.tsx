@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Form, Input, Select, AutoComplete, Button, Switch, App, Typography, Space, Divider, Flex, Tag, Popover } from 'antd';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Form, Input, Select, AutoComplete, Button, Switch, App, Typography, Space, Flex, Tag } from 'antd';
 
 const { CheckableTag } = Tag;
-import { ArrowLeftOutlined, EditOutlined, CloseOutlined, PlusOutlined, ImportOutlined, ExportOutlined, ShareAltOutlined, ApiOutlined, SettingOutlined, UsergroupAddOutlined, DatabaseOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, EditOutlined, DeleteOutlined, PlusOutlined, ImportOutlined, ExportOutlined, ShareAltOutlined, ApiOutlined, SettingOutlined, UsergroupAddOutlined, DatabaseOutlined, DownOutlined, CheckCircleOutlined, LoadingOutlined } from '@ant-design/icons';
 import { useSettingsStore } from '../stores/settings';
 import { getAllAdapters, getAdapter, PROVIDER_GROUPS, CUSTOM_ENDPOINTS } from '../adapters/registry';
 import { canDisableThinking, isBinaryThinkingModel, thinkingSelectValue, selectableThinkingLevels } from '../adapters/thinking';
@@ -24,11 +24,9 @@ import { CharacterEditor } from './CharacterEditor';
 import { Avatar } from './Avatar';
 import { presetCharacters } from '../characters/presets';
 import { clearNameCache } from '../hooks/useRoundtable';
-import { isRtlLang } from '../utils/lang';
-import { COLUMN } from '../utils/layout';
 import type { CustomCharacter } from '../stores/settings';
 
-const { Title, Text, Paragraph } = Typography;
+const { Text, Paragraph } = Typography;
 
 const LANG_DISPLAY: Record<string, string> = {
   en: 'English', zh: '中文', 'zh-Hant': '繁體中文', ja: '日本語', ko: '한국어',
@@ -43,6 +41,8 @@ export function SettingsView() {
   const lp = useLangPath();
   const { modal, message } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') || 'connection';
+  const activeTab = ['connection', 'general', 'characters', 'data'].includes(tab) ? tab : 'connection';
   const settings = useSettingsStore();
   const conversations = useConversationStore((s) => s.conversations);
   const importConversations = useConversationStore((s) => s.importConversations);
@@ -53,6 +53,10 @@ export function SettingsView() {
   // 它们的存档不能被藏没（下面过滤时当前选中项永远保留，否则 Select 显示裸 id）。
   const [showCodingPlans, setShowCodingPlans] = useShowCodingPlans();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pageRef.current) pageRef.current.scrollTop = 0;
+  }, [activeTab]);
 
   const currentAdapter = getAdapter(settings.defaultProvider);
   // 当前【这个型号】有没有「关闭思考」这一档 —— 没有的话最低档仍在推理、仍在计费。
@@ -178,41 +182,45 @@ export function SettingsView() {
   // Model/thinking restore lives in the store action (per-provider memory).
   const handleProviderChange = (v: string) => settings.setDefaultProvider(v);
 
+  const [connectionResult, setConnectionResult] = useState<{ kind: 'success' | 'error'; detail?: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const probeAbortRef = useRef<AbortController | null>(null);
+  const configured = isProviderConfigured(settings);
+  const apiKey = settings.apiKeys[settings.defaultProvider] || '';
+  const baseUrl = settings.baseUrlByProvider[settings.defaultProvider] || '';
+  const corsEnabled = !!settings.corsEnabled[settings.defaultProvider] && !relayInert;
+
+  useEffect(() => {
+    setConnectionResult(null);
+    setTesting(false);
+    return () => {
+      probeAbortRef.current?.abort();
+      probeAbortRef.current = null;
+    };
+  }, [settings.defaultProvider, settings.defaultModel, settings.thinkingLevel, settings.customBaseUrl, settings.corsProxy, apiKey, baseUrl, corsEnabled]);
+
   const handleTestConnection = async () => {
     // resolveProvider applies the same custom-URL and CORS-proxy resolution the
     // chat path uses, so the test exercises the real request shape.
+    if (probeAbortRef.current) return;
     const provider = resolveProvider();
-    if (!provider) {
-      message.error(t('settings.connectionFailed'));
-      return;
-    }
+    if (!provider) return;
     const controller = new AbortController();
     probeAbortRef.current = controller;
+    setConnectionResult(null);
     setTesting(true);
     try {
-      // 发一次最小的真实请求（见 probeConnection）。失败时把适配器给的原始错误
-      // 一并显示 —— 它带着状态码（`[401] …`），比一句「连接失败」有用得多。
       await probeConnection(provider, undefined, controller.signal);
-      message.success(t('settings.connectionOk'));
+      if (!controller.signal.aborted) setConnectionResult({ kind: 'success' });
     } catch (e) {
-      // 用户自己点的「停止」不算失败。AbortError 的文案是「signal is aborted
-      // without reason」，弹出来只会让人以为是配置有问题。超时中止的是
-      // probeConnection 内部那个 controller，这里判不到，所以照常报错。
       if (!controller.signal.aborted) {
-        const detail = e instanceof Error ? e.message : String(e);
-        // 后面要接冒号，所以先削掉文案结尾的句点 —— 直接拼会拼出
-        // 「…CORS proxy.: [401] …」。削在这里而不是改文案：同一句在上面
-        // 【单独】出现（resolveProvider 返回 null 那条），那时它就该带句号。
-        // 目前 18 个语言里只有 en 结尾带句点，其余本来就没有；写成通用的削法
-        // 是为了以后哪个译者补了标点也不会把这条又拼坏。
-        const head = t('settings.connectionFailed').replace(/[.。！!？?]+$/u, '');
-        message.error(detail ? `${head}: ${detail}` : head);
+        setConnectionResult({ kind: 'error', detail: e instanceof Error ? e.message : String(e) });
       }
     } finally {
-      probeAbortRef.current = null;
-      setTesting(false);
+      if (probeAbortRef.current === controller) {
+        probeAbortRef.current = null;
+        setTesting(false);
+      }
     }
   };
 
@@ -229,22 +237,11 @@ export function SettingsView() {
     }];
   });
 
-  return (
-    <div style={{ height: '100%', overflowY: 'auto' }}>
-      <div style={{ ...COLUMN, padding: 'clamp(16px, 5vw, 64px)' }}>
-        <Space size="middle" style={{ marginBottom: 24 }}>
-          <Button type="text" icon={<ArrowLeftOutlined className="rtl:-scale-x-100" />} onClick={() => navigate(-1)} />
-          <Title className="display-serif lt-title" level={2} style={{ margin: 0 }}>
-            {t('settings.title')}
-          </Title>
-        </Space>
-        <Divider />
-
-        <Title level={3} className="display-serif lt-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ApiOutlined style={{ color: 'var(--ant-color-text-tertiary)' }} />
-          {t('settings.defaultProvider')}
-        </Title>
-        <Form layout="vertical">
+  const providerPanel = (
+    <section className="lt-settings-panel" aria-labelledby="settings-connection">
+      <h2 id="settings-connection">{t('settings.connection')}</h2>
+      <Form layout="vertical" className="lt-settings-form">
+        <div className="lt-settings-fields">
           <Form.Item label={t('settings.provider')}>
             <Select
               aria-label={t('settings.provider')}
@@ -255,142 +252,6 @@ export function SettingsView() {
               optionFilterProp="label"
             />
           </Form.Item>
-          {/* 高级入口：默认隐藏的订阅套餐端点（Coding Plan / Token Plan）。
-              极少有人用，不摆一个常开的 Switch 占主设置的版面 —— 只在选择框
-              下放一条很淡的文字注脚，点开气泡才看到风险说明和真正的开关。
-              开启后注脚文字转茜红色，解释下拉里为什么多出了服务商。
-              风险说明：两家官方文档均写明仅限 AI 编程工具交互式使用，允许范围
-              之外调用可能封停订阅或账号 / API Key。 */}
-          <div className="lt-actions" style={{ marginTop: -8, marginBottom: 16 }}>
-            <Popover
-              trigger="click"
-              placement={isRtlLang(i18n.language) ? 'bottomRight' : 'bottomLeft'}
-              content={
-                <div style={{ maxWidth: 320 }}>
-                  <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 12 }}>
-                    {t('settings.showCodingPlansHelp')}
-                  </Paragraph>
-                  <Space size={6}>
-                    <Switch size="small" aria-label={t('settings.showCodingPlans')} checked={showCodingPlans} onChange={setShowCodingPlans} />
-                    <Text style={{ fontSize: 13 }}>{t('settings.showCodingPlans')}</Text>
-                  </Space>
-                </div>
-              }
-            >
-              {/* 与 .lt-actions 其余条目同一件乐器：默认 Button、class 剥框。
-                  ON 态只给文字上茜红色（.lt-disclosure-on），不做圆点 —— 圆点
-                  叠 0.2em 字距会被推成「• 列表项」，比开关本身还吵。 */}
-              <Button
-                size="small"
-                className={`lt-disclosure${showCodingPlans ? ' lt-disclosure-on' : ''}`}
-              >
-                {t('settings.showCodingPlans')}
-              </Button>
-            </Popover>
-          </div>
-          <Form.Item
-            label={
-              <Space>
-                <span>API Key</span>
-                {currentAdapter?.apiKeyUrl && <a href={currentAdapter.apiKeyUrl} target="_blank" rel="noopener noreferrer">{t('settings.getKey')}</a>}
-              </Space>
-            }
-          >
-            <Space.Compact style={{ width: '100%' }}>
-              <Input.Password
-                value={settings.apiKeys[settings.defaultProvider] || ''}
-                onChange={(e) => settings.setApiKey(settings.defaultProvider, e.target.value)}
-                placeholder={t('settings.apiKeyPlaceholder', { provider: currentAdapter?.name || '' })}
-              />
-              {/* 测试中换成可点的「停止」，而不是一个转着的 loading 按钮：耐心给到
-                  3 分钟（思考模型第一个可见 token 本来就要等那么久），而 loading 态
-                  在 antd 里点不动 —— 等于让人干瞪三分钟、只能刷新页面。停止的文案
-                  复用 chat.stop，18 个语言都已经有。 */}
-              {testing ? (
-                <Button danger onClick={() => probeAbortRef.current?.abort()}>
-                  {t('chat.stop')}
-                </Button>
-              ) : (
-                <Button
-                  onClick={handleTestConnection}
-                  // 按钮不该发一个 resolveProvider() 注定要拒的请求，判据与它同一份
-                  // （见 isProviderConfigured）—— 这里曾经是第四份手抄：Custom 认地址、
-                  // keyOptional 两样都不认、其余认 key，抄一次漏一次。
-                  disabled={!isProviderConfigured(settings)}
-                  // Native title (not Tooltip): antd disables pointer-events on
-                  // a disabled Button, so a Tooltip would never open — the one
-                  // state that needs the explanation defeats the fancy hover.
-                  title={!isProviderConfigured(settings) ? t('settings.testConnectionHint') : undefined}
-                >
-                  {t('settings.testConnection')}
-                </Button>
-              )}
-            </Space.Compact>
-          </Form.Item>
-          {settings.defaultProvider === 'llm' && (
-            <Form.Item label="API Base URL" extra={t('settings.customBaseUrlHint')}>
-              {/* 起步地址建议（Ollama / LM Studio / LiteLLM / Together / Fireworks…）。
-                  点一下填进输入框，用户仍可随便改 —— 它们不是同一服务的区域变体，
-                  所以不走上面 swappable 那套「选中即锁定」的端点逻辑。
-                  选中的那条把它自己的文档摆出来：每条背后是一个独立产品，用户得
-                  先照着它的说明把服务跑起来、把地址和模型名弄对。 */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
-                {CUSTOM_ENDPOINTS.map((ep) => (
-                  <CheckableTag
-                    key={ep.url}
-                    checked={settings.customBaseUrl === ep.url}
-                    onChange={() => settings.setCustomBaseUrl(ep.url)}
-                    className="lt-chip"
-                  >
-                    {ep.label}
-                  </CheckableTag>
-                ))}
-                {(() => {
-                  const docs = CUSTOM_ENDPOINTS.find((ep) => ep.url === settings.customBaseUrl)?.docs;
-                  return docs ? (
-                    <Typography.Link href={docs} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>
-                      {t('settings.docs')}
-                    </Typography.Link>
-                  ) : null;
-                })()}
-              </div>
-              <Input value={settings.customBaseUrl} onChange={(e) => settings.setCustomBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" />
-            </Form.Item>
-          )}
-          {/* 地址逃生口，发给【每一家】而不只是有区域变体的那几家：谁会被上游
-              按 origin 拦无法预判，手发必然漏掉最需要它的人。
-              ⚠ 它与下面的中转开关是【正交】的两轴 —— 地址决定打哪儿，开关决定
-              走不走那一跳。唯一的组合限制在 proxyWouldServe：内置那台公共中转
-              按 host 白名单转发，自填地址它够不着也不放行，那种组合退回直连。 */}
-          {swappable && (
-            <Form.Item label={t('settings.endpoint')} extra={t('settings.endpointHint')}>
-              {(swappable.endpoints?.length ?? 0) > 1 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                  {swappable.endpoints!.map((ep) => (
-                    <CheckableTag
-                      key={ep.url}
-                      checked={(settings.baseUrlByProvider[settings.defaultProvider] || swappable.baseUrl) === ep.url}
-                      // Selecting the adapter's own default stores '' rather than
-                      // the URL, so a later change to that default is picked up
-                      // instead of being pinned by a stale copy.
-                      onChange={() => settings.setProviderBaseUrl(
-                        settings.defaultProvider,
-                        ep.url === swappable.baseUrl ? '' : ep.url,
-                      )}
-                      className="lt-chip"
-                    >
-                      {ep.label}
-                    </CheckableTag>
-                  ))}
-                </div>
-              )}
-              <Input
-                value={settings.baseUrlByProvider[settings.defaultProvider] || ''}
-                onChange={(e) => settings.setProviderBaseUrl(settings.defaultProvider, e.target.value)}
-                placeholder={swappable.baseUrl}
-              />
-            </Form.Item>
-          )}
           <Form.Item
             label={
               <Space>
@@ -437,166 +298,301 @@ export function SettingsView() {
               }}
             />
           </Form.Item>
-          {/* 只在这个 SKU 真有思考形态时才显示 —— 否则是个点了没反应的开关，
-              比没有它更糟。判据与适配器 chat() 里选形态那行同源。
-              ⚠ 最低那一档写「关闭」还是「最低」，取决于这家有没有关闭值：
-              gemini / grok / groq / cerebras 都没有，它们的关闭态实际发的是自己的
-              最低档 —— 仍在推理、仍在计费，写成「关闭」就是在对用户撒谎。 */}
-          {(currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true) && (
-            <Form.Item
-              label={t('settings.thinkingLevel')}
-              extra={thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
-            >
-              <Select
-                aria-label={t('settings.thinkingLevel')}
-                value={thinkingLevelValue}
-                // 'on' 只是显示值：真存进去的是 'medium'（厂商那几档发出去的 body 一样）
-                onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
-                options={[
-                  { value: 'off', label: thinkingCanDisable ? t('settings.thinkingOff') : t('settings.thinkingMin') },
-                  ...(thinkingBinary
-                    ? [{ value: 'on', label: t('settings.thinkingOn') }]
-                    : // 只给该型号真有的档（目录逐型号下发）—— 摆一个它不收的档，
-                      // 线上会被钳到更低的一档，界面上写着「中」而实际跑的是 low。
-                      thinkingLevels.map((l) => ({
-                        value: l,
-                        label: l === 'low' ? t('settings.thinkingLow') : l === 'medium' ? t('settings.thinkingMedium') : t('settings.thinkingHigh'),
-                      }))),
-                ]}
-              />
-            </Form.Item>
-          )}
-          {settings.defaultProvider !== 'llm' && (
-            <div style={{ marginBottom: 24 }}>
-              <Flex justify="space-between" align="center" gap={16} style={{ marginBottom: 4 }}>
-                {/* 名字与【本仓的 README 与 worker 源码】一致 —— 那是用户被指过去
-                    读隐私说明的地方（README 的 `## CORS proxy` 一节，链接锚点就是
-                    #cors-proxy）。界面若改叫别的，用户按标签去文档里搜就搜不到。
-                    ⚠ 不要照搬上游的「中转 API」：那台是【逐 provider 声明路由的
-                    通用中转】，它存在的理由不止 CORS（DeepSeek 那种按 origin 拦的
-                    403 也靠它），所以叫通名合适。本仓这台【只为 CORS 而存在】——
-                    worker 头一行写的就是"浏览器直连拿不到 CORS 头的服务商"。两个
-                    不同的东西不该共用一个名字。
-                    CORS 留在标签里，403 之类的症状与"key 会经过它"的披露放说明。 */}
-                <Text strong style={{ fontSize: 14 }}>{t('settings.corsProxy')}</Text>
-                <Switch
-                  aria-label={t('settings.corsProxy')}
-                  checked={!!settings.corsEnabled[settings.defaultProvider] && !relayInert}
-                  disabled={relayInert}
-                  onChange={(v) => settings.setCorsEnabled(settings.defaultProvider, v)}
-                />
-              </Flex>
-              <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
-                {relayInert ? t('settings.corsProxyInert') : t('settings.corsProxyHint')}
-              </Text>
-              {settings.corsEnabled[settings.defaultProvider] && !relayInert && (
-                <Form.Item
-                  // 漏写 https:// 是这一栏最常见的错法，而它【不会报错】：
-                  // 拼出来的 `cors.example.dev/https://…` 是个相对地址，浏览器
-                  // 按本站域名解析，请求 404 在自己站上，任何报错都不指向"少了协议头"。
-                  // 留空【不算错】—— 那是「用内置的公共中转」。
-                  validateStatus={settings.corsProxy.trim() && !safeHttpUrl(settings.corsProxy) ? 'error' : undefined}
-                  help={settings.corsProxy.trim() && !safeHttpUrl(settings.corsProxy) ? t('settings.corsProxyInvalid') : undefined}
-                  style={{ marginBottom: 0 }}
+        </div>
+        {settings.defaultProvider === 'llm' && (
+          <Form.Item label="API Base URL" extra={t('settings.customBaseUrlHint')}>
+            {/* 起步地址建议（Ollama / LM Studio / LiteLLM / Together / Fireworks…）。
+                点一下填进输入框，用户仍可随便改 —— 它们不是同一服务的区域变体，
+                所以不走上面 swappable 那套「选中即锁定」的端点逻辑。
+                选中的那条把它自己的文档摆出来：每条背后是一个独立产品，用户得
+                先照着它的说明把服务跑起来、把地址和模型名弄对。 */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
+              {CUSTOM_ENDPOINTS.map((ep) => (
+                <CheckableTag
+                  key={ep.url}
+                  checked={settings.customBaseUrl === ep.url}
+                  onChange={() => settings.setCustomBaseUrl(ep.url)}
+                  className="lt-chip"
                 >
-                  <Input
-                    value={settings.corsProxy}
-                    onChange={(e) => settings.setCorsProxy(e.target.value)}
-                    placeholder="https://cors.api2026.workers.dev"
-                    spellCheck={false}
-                  />
-                </Form.Item>
-              )}
+                  {ep.label}
+                </CheckableTag>
+              ))}
+              {(() => {
+                const docs = CUSTOM_ENDPOINTS.find((ep) => ep.url === settings.customBaseUrl)?.docs;
+                return docs ? (
+                  <Typography.Link href={docs} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>
+                    {t('settings.docs')}
+                  </Typography.Link>
+                ) : null;
+              })()}
             </div>
-          )}
-        </Form>
-
-        <Divider />
-
-        <Title level={3} className="display-serif lt-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <SettingOutlined style={{ color: 'var(--ant-color-text-tertiary)' }} />
-          {t('settings.general')}
-        </Title>
-        <Form layout="vertical">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <Form.Item label={t('settings.language')}>
-              <Select
-                aria-label={t('settings.language')}
-                value={i18n.language}
-                onChange={(lng) => { ensureLanguageLoaded(lng).then(() => { i18n.changeLanguage(lng); settings.setLanguage(lng); }); }}
-                options={((i18n.options.supportedLngs || []) as string[]).filter((l) => l !== 'cimode').map((lng) => ({ value: lng, label: LANG_DISPLAY[lng] || lng }))}
-              />
-            </Form.Item>
-            <Form.Item label={t('settings.theme')}>
-              <Select
-                aria-label={t('settings.theme')}
-                value={settings.theme}
-                onChange={(v) => settings.setTheme(v as 'light' | 'dark')}
-                options={[
-                  { value: 'light', label: t('settings.themeLight') },
-                  { value: 'dark', label: t('settings.themeDark') },
-                ]}
-              />
-            </Form.Item>
-          </div>
-          <Form.Item
-            label={
-              <Space>
-                <span>{t('settings.shareCardEndpoint')}</span>
-                <a href="https://github.com/rockbenben/json2card" target="_blank" rel="noopener noreferrer">json2card ↗</a>
-              </Space>
-            }
-            extra={t('settings.shareCardEndpointHint')}
-          >
-            <Input value={settings.shareCardEndpoint} onChange={(e) => settings.setShareCardEndpoint(e.target.value)} placeholder="http://localhost:3000" />
+            <Input aria-label="API Base URL" value={settings.customBaseUrl} onChange={(e) => settings.setCustomBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" />
           </Form.Item>
-        </Form>
-
-        <Divider />
-        <CustomCharactersSection />
-
-        <Divider />
-
-        <Title level={3} className="display-serif lt-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <DatabaseOutlined style={{ color: 'var(--ant-color-text-tertiary)' }} />
-          {t('settings.dataManagement')}
-        </Title>
-        <div style={{ marginBottom: 24 }}>
-          <Flex justify="space-between" align="center" gap={16} style={{ marginBottom: 8 }}>
-            <Text strong style={{ fontSize: 14 }}>{t('settings.conversations')}</Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>{getStorageUsage()}</Text>
-          </Flex>
-          <Space wrap>
-            <Button icon={<ExportOutlined />} onClick={handleExportAll}>{t('settings.exportAll')}</Button>
-            <Button icon={<ImportOutlined />} onClick={() => fileInputRef.current?.click()}>{t('chat.importConversations')}</Button>
-            <input ref={fileInputRef} type="file" accept=".json" onChange={handleImport} style={{ display: 'none' }} />
-          </Space>
+        )}
+        <Form.Item label={<Space wrap>
+          <span>API Key</span>
+          {currentAdapter?.apiKeyUrl && <a href={currentAdapter.apiKeyUrl} target="_blank" rel="noopener noreferrer">{t('settings.getKey')}</a>}
+        </Space>}>
+          <Input.Password
+            aria-label="API Key"
+            autoComplete="off"
+            value={apiKey}
+            onChange={(e) => settings.setApiKey(settings.defaultProvider, e.target.value)}
+            placeholder={t('settings.apiKeyPlaceholder', { provider: currentAdapter?.name || '' })}
+          />
+        </Form.Item>
+        {(currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true) && (
+          <Form.Item
+            label={t('settings.thinkingLevel')}
+            extra={thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
+          >
+            <Select
+              aria-label={t('settings.thinkingLevel')}
+              value={thinkingLevelValue}
+              // 'on' 只是显示值：真存进去的是 'medium'（厂商那几档发出去的 body 一样）
+              onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
+              options={[
+                { value: 'off', label: thinkingCanDisable ? t('settings.thinkingOff') : t('settings.thinkingMin') },
+                ...(thinkingBinary
+                  ? [{ value: 'on', label: t('settings.thinkingOn') }]
+                  : // 只给该型号真有的档（目录逐型号下发）—— 摆一个它不收的档，
+                    // 线上会被钳到更低的一档，界面上写着「中」而实际跑的是 low。
+                    thinkingLevels.map((l) => ({
+                      value: l,
+                      label: l === 'low' ? t('settings.thinkingLow') : l === 'medium' ? t('settings.thinkingMedium') : t('settings.thinkingHigh'),
+                    }))),
+              ]}
+            />
+          </Form.Item>
+        )}
+        <div className="lt-connection-check">
+          <div className="lt-connection-result" role="status">
+            {testing ? <><LoadingOutlined /> {t('settings.testingConnection')}</> : connectionResult ? (
+              <>
+                <p data-result={connectionResult.kind}>
+                  {connectionResult.kind === 'success' && <CheckCircleOutlined />}
+                  {t(connectionResult.kind === 'success' ? 'settings.connectionOk' : 'settings.connectionFailed')}
+                </p>
+                {connectionResult.detail && <p className="lt-connection-detail">{connectionResult.detail}</p>}
+              </>
+            ) : !configured ? t(settings.defaultProvider === 'llm' ? 'settings.customBaseUrlHint' : 'settings.testConnectionHint') : null}
+          </div>
+          {testing ? (
+            <Button danger onClick={() => probeAbortRef.current?.abort()}>{t('chat.stop')}</Button>
+          ) : (
+            <Button className="lt-main-action" type="primary" disabled={!configured} onClick={handleTestConnection}>
+              {t('settings.testConnection')}
+            </Button>
+          )}
         </div>
-        <div>
-          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 4 }}>{t('settings.settingsSync')}</Text>
-          <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
-            {t('settings.settingsSyncHint')}
-          </Text>
-          <Button icon={<ShareAltOutlined />} onClick={handleShareSettings}>{t('chat.shareSettings')}</Button>
+        <details className="lt-settings-advanced">
+          <summary><DownOutlined /> {t('settings.advancedConnection')}</summary>
+          <div className="lt-settings-advanced-body">
+            {swappable && (
+              <Form.Item label={t('settings.endpoint')} extra={t('settings.endpointHint')}>
+                {(swappable.endpoints?.length ?? 0) > 1 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    {swappable.endpoints!.map((ep) => (
+                      <CheckableTag
+                        key={ep.url}
+                        checked={(settings.baseUrlByProvider[settings.defaultProvider] || swappable.baseUrl) === ep.url}
+                        // Selecting the adapter's own default stores '' rather than
+                        // the URL, so a later change to that default is picked up
+                        // instead of being pinned by a stale copy.
+                        onChange={() => settings.setProviderBaseUrl(
+                          settings.defaultProvider,
+                          ep.url === swappable.baseUrl ? '' : ep.url,
+                        )}
+                        className="lt-chip"
+                      >
+                        {ep.label}
+                      </CheckableTag>
+                    ))}
+                  </div>
+                )}
+                <Input
+                  aria-label={t('settings.endpoint')}
+                  value={baseUrl}
+                  onChange={(e) => settings.setProviderBaseUrl(settings.defaultProvider, e.target.value)}
+                  placeholder={swappable.baseUrl}
+                />
+              </Form.Item>
+            )}
+            {settings.defaultProvider !== 'llm' && (
+              <div style={{ marginBottom: 24 }}>
+                <Flex justify="space-between" align="center" gap={16} style={{ marginBottom: 4 }}>
+                  {/* 名字与【本仓的 README 与 worker 源码】一致 —— 那是用户被指过去
+                      读隐私说明的地方（README 的 `## CORS proxy` 一节，链接锚点就是
+                      #cors-proxy）。界面若改叫别的，用户按标签去文档里搜就搜不到。
+                      ⚠ 不要照搬上游的「中转 API」：那台是【逐 provider 声明路由的
+                      通用中转】，它存在的理由不止 CORS（DeepSeek 那种按 origin 拦的
+                      403 也靠它），所以叫通名合适。本仓这台【只为 CORS 而存在】——
+                      worker 头一行写的就是"浏览器直连拿不到 CORS 头的服务商"。两个
+                      不同的东西不该共用一个名字。
+                      CORS 留在标签里，403 之类的症状与"key 会经过它"的披露放说明。 */}
+                  <Text strong style={{ fontSize: 14 }}>{t('settings.corsProxy')}</Text>
+                  <Switch
+                    aria-label={t('settings.corsProxy')}
+                    checked={corsEnabled}
+                    disabled={relayInert}
+                    onChange={(v) => settings.setCorsEnabled(settings.defaultProvider, v)}
+                  />
+                </Flex>
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
+                  {relayInert ? t('settings.corsProxyInert') : t('settings.corsProxyHint')}
+                </Text>
+                {corsEnabled && (
+                  <Form.Item
+                    // 漏写 https:// 是这一栏最常见的错法，而它【不会报错】：
+                    // 拼出来的 `cors.example.dev/https://…` 是个相对地址，浏览器
+                    // 按本站域名解析，请求 404 在自己站上，任何报错都不指向"少了协议头"。
+                    // 留空【不算错】—— 那是「用内置的公共中转」。
+                    validateStatus={settings.corsProxy.trim() && !safeHttpUrl(settings.corsProxy) ? 'error' : undefined}
+                    help={settings.corsProxy.trim() && !safeHttpUrl(settings.corsProxy) ? t('settings.corsProxyInvalid') : undefined}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Input
+                      aria-label={t('settings.corsProxy')}
+                      value={settings.corsProxy}
+                      onChange={(e) => settings.setCorsProxy(e.target.value)}
+                      placeholder="https://cors.api2026.workers.dev"
+                      spellCheck={false}
+                    />
+                  </Form.Item>
+                )}
+              </div>
+            )}
+            <div className="lt-settings-switch-row">
+              <div>
+                <Text strong>{t('settings.showCodingPlans')}</Text>
+                <p>{t('settings.showCodingPlansHelp')}</p>
+              </div>
+              <Switch size="small" aria-label={t('settings.showCodingPlans')} checked={showCodingPlans} onChange={setShowCodingPlans} />
+            </div>
+          </div>
+        </details>
+      </Form>
+    </section>
+  );
+
+  const generalPanel = (
+    <section className="lt-settings-panel" aria-labelledby="settings-general">
+      <h2 id="settings-general">{t('settings.general')}</h2>
+      <Form layout="vertical">
+        <div className="lt-settings-fields">
+          <Form.Item label={t('settings.language')}>
+            <Select
+              aria-label={t('settings.language')}
+              value={i18n.language}
+              onChange={async (lng) => {
+                await ensureLanguageLoaded(lng);
+                await i18n.changeLanguage(lng);
+                settings.setLanguage(lng);
+                navigate(`/${lng}/settings?tab=general`, { replace: true });
+              }}
+              options={((i18n.options.supportedLngs || []) as string[]).filter((l) => l !== 'cimode').map((lng) => ({ value: lng, label: LANG_DISPLAY[lng] || lng }))}
+            />
+          </Form.Item>
+          <Form.Item label={t('settings.theme')}>
+            <Select
+              aria-label={t('settings.theme')}
+              value={settings.theme}
+              onChange={(v) => settings.setTheme(v as 'light' | 'dark')}
+              options={[
+                { value: 'light', label: t('settings.themeLight') },
+                { value: 'dark', label: t('settings.themeDark') },
+              ]}
+            />
+          </Form.Item>
         </div>
-
-        <Divider />
-
-        <Button
-          danger
-          onClick={() => {
-            modal.confirm({
-              title: t('common.confirm'),
-              onOk: async () => {
-                useConversationStore.setState({ conversations: [] });
-                await clearAllStorage();
-                window.location.reload();
-              },
-            });
-          }}
+        <Form.Item
+          label={
+            <Space>
+              <span>{t('settings.shareCardEndpoint')}</span>
+              <a href="https://github.com/rockbenben/json2card" target="_blank" rel="noopener noreferrer">json2card ↗</a>
+            </Space>
+          }
+          extra={t('settings.shareCardEndpointHint')}
         >
+          <Input aria-label={t('settings.shareCardEndpoint')} value={settings.shareCardEndpoint} onChange={(e) => settings.setShareCardEndpoint(e.target.value)} placeholder="http://localhost:3000" />
+        </Form.Item>
+      </Form>
+    </section>
+  );
+
+  const dataPanel = (
+    <section className="lt-settings-panel" aria-labelledby="settings-data">
+      <h2 id="settings-data">{t('settings.dataManagement')}</h2>
+      <div className="lt-settings-data-row">
+        <div>
+          <h3>{t('settings.conversations')}</h3>
+          <p>{getStorageUsage()}</p>
+        </div>
+        <Space wrap>
+          <Button icon={<ExportOutlined />} onClick={handleExportAll}>{t('settings.exportAll')}</Button>
+          <Button icon={<ImportOutlined />} onClick={() => fileInputRef.current?.click()}>{t('chat.importConversations')}</Button>
+        </Space>
+        <input ref={fileInputRef} type="file" accept=".json" onChange={handleImport} hidden />
+      </div>
+      <div className="lt-settings-data-row">
+        <div>
+          <h3>{t('settings.settingsSync')}</h3>
+          <p>{t('settings.settingsSyncHint')}</p>
+        </div>
+        <Button icon={<ShareAltOutlined />} onClick={handleShareSettings}>{t('chat.shareSettings')}</Button>
+      </div>
+      <div className="lt-settings-data-row">
+        <Button danger icon={<DeleteOutlined />} onClick={() => {
+          modal.confirm({
+            title: t('settings.clearData'),
+            okText: t('settings.clearData'),
+            okButtonProps: { danger: true },
+            onOk: async () => {
+              useConversationStore.setState({ conversations: [] });
+              await clearAllStorage();
+              window.location.reload();
+            },
+          });
+        }}>
           {t('settings.clearData')}
         </Button>
+      </div>
+    </section>
+  );
+
+  const sections = [
+    { key: 'connection', icon: <ApiOutlined />, label: t('settings.connection'), panel: providerPanel },
+    { key: 'general', icon: <SettingOutlined />, label: t('settings.general'), panel: generalPanel },
+    { key: 'characters', icon: <UsergroupAddOutlined />, label: t('settings.customCharacters'), panel: <CustomCharactersSection /> },
+    { key: 'data', icon: <DatabaseOutlined />, label: t('settings.dataManagement'), panel: dataPanel },
+  ];
+
+  return (
+    <div className="lt-settings-scroll" ref={pageRef}>
+      <div className="lt-settings-page">
+        <header className="lt-settings-heading">
+          <Button type="text" icon={<ArrowLeftOutlined className="rtl:-scale-x-100" />}
+            aria-label={t('common.goHome')} title={t('common.goHome')}
+            onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate(lp('/chat'))} />
+          <h1>{t('settings.title')}</h1>
+          <span>{t('settings.changesSaved')}</span>
+        </header>
+        <div className="lt-settings-layout">
+          <nav className="lt-settings-index" aria-label={t('settings.title')}>
+            {sections.map((section) => (
+              <Link
+                key={section.key}
+                replace
+                to={{ search: section.key === 'connection' ? '' : `?tab=${section.key}` }}
+                aria-current={activeTab === section.key ? 'page' : undefined}
+              >
+                {section.icon}
+                <span>{section.label}</span>
+              </Link>
+            ))}
+          </nav>
+          {sections.find((section) => section.key === activeTab)?.panel}
+        </div>
       </div>
     </div>
   );
@@ -606,6 +602,7 @@ const COLLAPSE_THRESHOLD = 3;
 
 function CustomCharactersSection() {
   const { t } = useTranslation();
+  const { modal } = App.useApp();
   const customCharacters = useSettingsStore((s) => s.customCharacters);
   const deleteCustomCharacter = useSettingsStore((s) => s.deleteCustomCharacter);
   const [showEditor, setShowEditor] = useState(false);
@@ -623,44 +620,44 @@ function CustomCharactersSection() {
     : customCharacters.slice(0, COLLAPSE_THRESHOLD);
 
   return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <Title level={3} className="display-serif lt-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <UsergroupAddOutlined style={{ color: 'var(--ant-color-text-tertiary)' }} />
-          {t('settings.customCharacters')}
-          {customCharacters.length > 0 && (
-            <Text type="secondary" style={{ fontSize: 13, fontWeight: 400, marginInlineStart: 8 }}>
-              ({customCharacters.length})
-            </Text>
-          )}
-        </Title>
+    <section className="lt-settings-panel" aria-labelledby="settings-characters">
+      <div className="lt-settings-section-heading">
+        <h2 id="settings-characters">{t('settings.customCharacters')}</h2>
         <Button className="lt-add" icon={<PlusOutlined />} onClick={() => { setEditingChar(undefined); setShowEditor(true); }}>
           {t('chat.createCharacter')}
         </Button>
       </div>
       {customCharacters.length === 0 ? (
-        <Paragraph type="secondary">{t('settings.noCustomCharacters')}</Paragraph>
+        <Paragraph className="lt-settings-empty" type="secondary">{t('settings.noCustomCharacters')}</Paragraph>
       ) : (
         <div>
           {visible.map((c) => (
-            <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--ant-color-border-secondary)' }}>
+            <div key={c.id} className="lt-settings-character">
               <Avatar emoji={c.avatar} color={c.color} size="sm" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Text className="display-serif lt-title" ellipsis style={{ display: 'block' }}>{c.displayName}</Text>
                 <Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{c.era || c.systemPrompt.slice(0, 60)}</Text>
               </div>
-              <Button type="text" size="small" icon={<EditOutlined />} onClick={() => { setEditingChar(c); setShowEditor(true); }} />
-              <Button type="text" size="small" icon={<CloseOutlined />} onClick={() => handleDelete(c.id)} />
+              <Button type="text" icon={<EditOutlined />} aria-label={t('chat.editCharacter')} title={t('chat.editCharacter')} onClick={() => { setEditingChar(c); setShowEditor(true); }} />
+              <Button type="text" danger icon={<DeleteOutlined />} aria-label={t('common.delete')} title={t('common.delete')} onClick={() => {
+                modal.confirm({
+                  title: t('common.delete'),
+                  content: c.displayName,
+                  okText: t('common.delete'),
+                  okButtonProps: { danger: true },
+                  onOk: () => handleDelete(c.id),
+                });
+              }} />
             </div>
           ))}
           {customCharacters.length > COLLAPSE_THRESHOLD && (
-            <Button type="link" block onClick={() => setExpanded(!expanded)} style={{ marginTop: 8 }}>
+            <Button type="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} style={{ marginTop: 8 }}>
               {expanded ? t('common.collapse') : t('common.showAll', { count: customCharacters.length })}
             </Button>
           )}
         </div>
       )}
       {showEditor && <CharacterEditor character={editingChar} onClose={() => setShowEditor(false)} />}
-    </>
+    </section>
   );
 }

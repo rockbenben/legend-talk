@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "{{name}} से कुछ पूछें…",
     "pickPanelistsFirst": "पहले प्रतिभागी चुनें",
     "send": "भेजें",
+    "jumpLatest": "नवीनतम संदेशों पर जाएँ",
     "thinking": "सोच रहा है…",
     "stop": "रोकें",
     "newChat": "नई बातचीत",
@@ -137,12 +138,17 @@
     "removeParticipant": "हटाएं",
     "roundPreparing": "राउंड {{current}}/{{total}} — तैयारी हो रही है…",
     "focus": "केंद्र",
+    "updateFocus": "चर्चा का केंद्र बदलें",
     "moderatorSynthesizing": "राउंड {{current}}/{{total}} — सारांश…",
     "roundLabel": "राउंड {{n}}",
     "roundsHint": "एक राउंड = हर प्रतिभागी बारी-बारी से एक बार बोलता है।"
   },
   "settings": {
     "title": "सेटिंग्स",
+    "connection": "मॉडल कनेक्शन",
+    "testingConnection": "कनेक्शन जाँचा जा रहा है…",
+    "advancedConnection": "उन्नत कनेक्शन सेटिंग",
+    "changesSaved": "बदलाव अपने आप सहेजे जाते हैं",
     "general": "सामान्य",
     "defaultProvider": "प्रदाता",
     "provider": "प्रदाता",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "साझा बातचीत",
+    "invalidLink": "यह लिंक अमान्य है या इसकी अवधि समाप्त हो गई है।",
     "startOwn": "अपनी बातचीत शुरू करें"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "पुष्टि करें",
     "unknown": "अज्ञात",
     "cancel": "रद्द करें",
+    "delete": "हटाएँ",
     "clearSelection": "चयन हटाएँ",
     "save": "सहेजें",
     "collapse": "कम दिखाएं",

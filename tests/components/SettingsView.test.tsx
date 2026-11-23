@@ -18,6 +18,27 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('keeps the connection error beside the test and clears it when the key changes', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(
+    JSON.stringify({ error: { message: 'Rejected test key' } }),
+    { status: 401, headers: { 'Content-Type': 'application/json' } },
+  ));
+  vi.stubGlobal('fetch', fetch);
+  render(<MemoryRouter><AntApp><SettingsView /></AntApp></MemoryRouter>);
+
+  const key = screen.getByLabelText('API Key');
+  const test = screen.getByRole('button', { name: i18n.t('settings.testConnection') });
+  expect(test.hasAttribute('disabled')).toBe(true);
+  fireEvent.change(key, { target: { value: 'first-key' } });
+  fireEvent.click(test);
+
+  const error = await screen.findByText(/\[401\].*Rejected test key/);
+  expect(error.closest('[role="status"]')).not.toBeNull();
+  fireEvent.change(key, { target: { value: 'new-key' } });
+  expect(screen.queryByText(/Rejected test key/)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 async function openLegacyLink(password: string | null, baseUrlByProvider: Partial<Record<string, string>>) {
   vi.spyOn(window, 'prompt').mockReturnValue(password);
   const config = await compressToBase64(JSON.stringify({

@@ -53,6 +53,7 @@
     "inputPlaceholderSingle": "ถาม {{name}} สักข้อ…",
     "pickPanelistsFirst": "เลือกผู้ร่วมสนทนาก่อน",
     "send": "ส่ง",
+    "jumpLatest": "ไปที่ข้อความล่าสุด",
     "thinking": "กำลังคิด…",
     "stop": "หยุด",
     "newChat": "การสนทนาใหม่",
@@ -137,12 +138,17 @@
     "removeParticipant": "ลบ",
     "roundPreparing": "รอบ {{current}}/{{total}} — กำลังเตรียม…",
     "focus": "ประเด็น",
+    "updateFocus": "อัปเดตประเด็น",
     "moderatorSynthesizing": "รอบ {{current}}/{{total}} — กำลังสรุป…",
     "roundLabel": "รอบที่ {{n}}",
     "roundsHint": "หนึ่งรอบ = ผู้ร่วมสนทนาทุกคนพูดตามลำดับคนละครั้ง"
   },
   "settings": {
     "title": "ตั้งค่า",
+    "connection": "การเชื่อมต่อโมเดล",
+    "testingConnection": "กำลังทดสอบการเชื่อมต่อ…",
+    "advancedConnection": "การตั้งค่าการเชื่อมต่อขั้นสูง",
+    "changesSaved": "บันทึกการเปลี่ยนแปลงโดยอัตโนมัติ",
     "general": "ทั่วไป",
     "defaultProvider": "ผู้ให้บริการ",
     "provider": "ผู้ให้บริการ",
@@ -194,6 +200,7 @@
   },
   "shared": {
     "title": "การสนทนาที่แชร์",
+    "invalidLink": "ลิงก์นี้ไม่ถูกต้องหรือหมดอายุแล้ว",
     "startOwn": "เริ่มการสนทนาของคุณ"
   },
   "common": {
@@ -204,6 +211,7 @@
     "confirm": "ยืนยัน",
     "unknown": "ไม่ทราบ",
     "cancel": "ยกเลิก",
+    "delete": "ลบ",
     "clearSelection": "ล้างรายการที่เลือก",
     "save": "บันทึก",
     "collapse": "ย่อ",

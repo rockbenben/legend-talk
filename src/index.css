@@ -506,6 +506,8 @@ body::before {
 .lt-chat-header-inner { padding-block: 10px 8px; }
 .lt-chat-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lt-chat-title {
+  flex: 1;
+  min-width: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -569,12 +571,206 @@ body::before {
   padding: 6px;
 }
 .lt-chat-composer textarea.ant-input { padding: 9px 6px; font-size: 16px; }
-.lt-chat-composer .lt-main-action { flex-shrink: 0; }
+.lt-chat-composer .lt-main-action {
+  flex-shrink: 0;
+  max-inline-size: 46%;
+  min-height: 40px;
+  height: auto;
+  padding: 6px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lt-chat-rename, .lt-chat-tools { flex-shrink: 0; }
+.lt-chat-tools { display: flex; align-items: center; gap: 3px; }
+.lt-chat-tools .ant-btn { padding-inline: 10px; }
+.lt-chat-transcript { flex: 1; min-height: 0; overflow: auto; }
+.lt-chat-footer {
+  border-block-start: 1px solid var(--lt-rule);
+  background: var(--lt-paper);
+}
+.lt-chat-controls, .lt-chat-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.lt-chat-controls { padding-block-start: 8px; }
+.lt-chat-controls .ant-btn { min-height: 30px; height: auto; white-space: normal; }
+.lt-chat-progress { color: var(--lt-ink-soft); flex-wrap: nowrap; font-size: 14px; }
+.lt-chat-progress .ant-spin, .lt-chat-progress .ant-btn { flex-shrink: 0; }
+.lt-chat-latest.ant-btn { margin-inline-start: auto; color: var(--lt-madder); }
+.lt-focus-card {
+  border-inline-start: 2px solid var(--lt-madder);
+  background: var(--lt-paper-deep);
+  margin-block: 18px 4px;
+  padding: 12px clamp(12px, 3cqi, 22px);
+}
+.lt-focus-heading, .lt-focus-edit-actions { display: flex; align-items: center; gap: 8px; }
+.lt-focus-heading { justify-content: space-between; margin-block-end: 8px; }
+.lt-focus-heading h2 { color: var(--lt-madder); font-weight: 600; }
+.lt-focus-card p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lt-focus-edit-actions { justify-content: flex-end; margin-block-start: 8px; }
+.lt-round-marker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 28px 0;
+  color: var(--lt-madder);
+  font-weight: 600;
+  font-size: 14px;
+}
+.lt-round-marker::after { content: ''; flex: 1; border-block-end: 1px solid var(--lt-rule); }
+@container (max-width: 480px) {
+  .lt-chat-title-row { gap: 3px; }
+  .lt-chat-tool-label { display: none; }
+}
 :is(.lt-brand, .lt-history-link, .lt-template, .lt-starter, .lt-lineup-selection > button):focus-visible {
   outline: 2px solid var(--lt-madder);
   outline-offset: 2px;
 }
 .lt-history-link:focus-visible, .lt-lineup-selection > button:focus-visible { outline-offset: -2px; }
+
+/* Settings */
+.lt-settings-scroll, .lt-public-scroll { height: 100%; overflow: auto; }
+.lt-settings-page {
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: clamp(18px, 4vw, 48px) clamp(16px, 5vw, 60px) 48px;
+}
+.lt-settings-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--lt-rule);
+}
+.lt-settings-heading h1, .lt-public-header h1, .lt-public-state h1 {
+  font: 600 clamp(32px, 5vw, 52px)/1.12 var(--lt-serif-display);
+  overflow-wrap: anywhere;
+}
+.lt-settings-heading > span { margin-inline-start: auto; color: var(--lt-ink-soft); font-size: 13px; }
+.lt-settings-layout {
+  display: grid;
+  grid-template-columns: clamp(150px, 19vw, 204px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(14px, 4vw, 42px);
+  padding-block-start: 24px;
+}
+.lt-settings-index {
+  display: grid;
+  position: sticky;
+  inset-block-start: 12px;
+  border-inline-end: 1px solid var(--lt-rule);
+}
+.lt-settings-index a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-inline-start: 2px solid transparent;
+  color: var(--lt-ink-soft);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.lt-settings-index a .anticon { flex-shrink: 0; }
+.lt-settings-index a:hover { color: var(--lt-ink); background: var(--lt-paper-deep); }
+.lt-settings-index a[aria-current="page"] {
+  color: var(--lt-madder);
+  background: var(--lt-paper-elevated);
+  border-inline-start-color: var(--lt-madder);
+  font-weight: 600;
+}
+.lt-settings-index a:focus-visible { outline: 2px solid var(--lt-madder); outline-offset: -2px; }
+.lt-settings-panel { min-width: 0; }
+.lt-settings-panel h2 { margin-block-end: 18px; font: 600 clamp(24px, 3vw, 33px)/1.15 var(--lt-serif-display); }
+.lt-settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.lt-settings-form .ant-form-item { margin-block-end: 18px; }
+.lt-settings-form .ant-form-item-label label { font-weight: 600; }
+.lt-settings-form .ant-form-item-control { min-width: 0; }
+.lt-settings-panel .ant-input::placeholder { color: var(--lt-ink-faint); }
+.lt-connection-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  background: var(--lt-paper-deep);
+  border-block: 1px solid var(--lt-rule-faint);
+  padding: 12px;
+  margin-block: 6px 16px;
+}
+.lt-connection-result { flex: 1 1 180px; min-width: 0; color: var(--lt-ink-soft); font-size: 14px; }
+.lt-connection-result:empty { min-height: 0; flex-basis: 0; }
+.lt-connection-result p[data-result] { font-weight: 600; }
+.lt-connection-result p[data-result="success"] { color: var(--lt-ink); }
+.lt-connection-result p[data-result] .anticon { margin-inline-end: .45em; }
+.lt-connection-result p[data-result="error"] { color: var(--lt-madder); }
+.lt-connection-detail { margin-block-start: 3px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.lt-settings-advanced { border-block-end: 1px solid var(--lt-rule); }
+.lt-settings-advanced summary {
+  padding: 9px 2px 12px;
+  color: var(--lt-madder);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.lt-settings-advanced summary::-webkit-details-marker { display: none; }
+.lt-settings-advanced summary .anticon { margin-inline-end: 5px; font-size: 12px; }
+.lt-settings-advanced[open] summary .anticon { transform: rotate(180deg); }
+.lt-settings-advanced-body { padding: 10px 2px 14px; }
+.lt-settings-switch-row { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+.lt-settings-switch-row p, .lt-settings-data-row p { color: var(--lt-ink-soft); font-size: 14px; }
+.lt-settings-switch-row p { margin-block-start: 4px; }
+.lt-settings-switch-row .ant-switch { flex-shrink: 0; }
+.lt-settings-section-heading, .lt-settings-data-row, .lt-settings-character {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+}
+.lt-settings-section-heading, .lt-settings-data-row { justify-content: space-between; flex-wrap: wrap; }
+.lt-settings-section-heading { margin-block-end: 12px; }
+.lt-settings-section-heading h2 { margin: 0; }
+.lt-settings-empty.ant-typography { padding: 12px 0; border-block-start: 1px solid var(--lt-rule-faint); }
+.lt-settings-data-row, .lt-settings-character { padding-block: 14px; border-block-start: 1px solid var(--lt-rule-faint); }
+.lt-settings-data-row > div:first-child:not(.ant-space) { flex: 1 1 225px; }
+.lt-settings-data-row h3 { font-weight: 600; }
+
+/* Shared proceedings */
+.lt-public-scroll, .lt-public-state { padding: clamp(18px, 5vw, 60px) clamp(14px, 5vw, 48px); }
+.lt-public-header { padding-block: 16px 22px; border-block: 2px solid var(--lt-rule); }
+.lt-public-header > p { margin-block-end: 7px; color: var(--lt-madder); font-size: 14px; }
+.lt-public-header h1 { max-inline-size: 22ch; }
+.lt-public-panelists { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-block-start: 15px; }
+.lt-public-panelists li { display: flex; align-items: center; gap: 6px; color: var(--lt-ink-soft); font-size: 14px; }
+.lt-public-footer { margin-block-start: 32px; padding-block-start: 18px; border-block-start: 1px solid var(--lt-rule); }
+.lt-public-state { display: grid; justify-items: center; align-content: center; gap: 16px; height: 100%; text-align: center; }
+.lt-public-state p { color: var(--lt-ink-soft); }
+.lt-public-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px;
+  min-height: 42px;
+  background: var(--lt-madder);
+  color: var(--lt-paper);
+  font-weight: 600;
+}
+.lt-public-cta:hover { color: var(--lt-paper); filter: brightness(.91); }
+:is(.lt-public-cta, .lt-settings-advanced summary):focus-visible { outline: 2px solid var(--lt-madder); outline-offset: 3px; }
+@media (max-width: 767px) {
+  .lt-settings-layout { grid-template-columns: minmax(0, 1fr); padding-block-start: 0; }
+  .lt-settings-index {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    position: static;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--lt-rule);
+  }
+}
+@media (max-width: 479px) {
+  .lt-settings-fields { grid-template-columns: 1fr; }
+  .lt-settings-heading > span { margin-inline-start: 0; }
+}
 
 /* ── Character speech: marginal speaker label + transcript body ── */
 .lt-speech {
@@ -646,7 +842,7 @@ body::before {
    every glyph snaps to its isolated form (caught live on 「المنسق」 at .38em).
    Under RTL the tracked small-caps labels lose tracking AND the optical
    indent that compensated it; hierarchy still reads through size and color. */
-html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-head > span, .lt-round-rule, .lt-actions .ant-btn) {
+html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-head > span) {
   letter-spacing: normal;
   text-indent: 0;
 }
@@ -778,57 +974,6 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
   color: var(--lt-ink-faint);
 }
 
-/* ── Proceedings action row (ActionBar) — quiet text actions, no boxes ── */
-.lt-actions .ant-btn {
-  letter-spacing: .2em;
-  text-indent: .2em;
-  font-size: 12px;
-  text-transform: uppercase;
-}
-.lt-actions .ant-btn-default,
-.lt-actions .ant-btn-background-ghost {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-.lt-actions .ant-btn-default { color: var(--lt-ink-soft); }
-.lt-actions .ant-btn-default:hover { color: var(--lt-madder); border-color: transparent; }
-/* The disclosure label is a long sentence in some locales (English is 30
-   uppercase-tracked characters); antd buttons are nowrap, so let it wrap on
-   narrow columns instead of overflowing. */
-.lt-actions .lt-disclosure.ant-btn {
-  white-space: normal;
-  text-align: start;
-  line-height: 1.5;
-  height: auto;
-}
-/* Persistent state — Settings disclosure footnote while hidden catalogue
-   entries are revealed: the same madder as hover, but at rest. The actual
-   switch lives inside the popover; the color only explains why the picker
-   gained providers. Must sit AFTER the hover rule (equal specificity). */
-.lt-actions .ant-btn-default.lt-disclosure-on,
-.lt-actions .ant-btn-default.lt-disclosure-on:hover,
-.lt-actions .ant-btn-default.lt-disclosure-on:focus-visible {
-  color: var(--lt-madder);
-  border-color: transparent;
-}
-/* Letterspacing is for words; on an icon-only button it just pushes the
-   glyph off centre. */
-.lt-actions .ant-btn-icon-only { letter-spacing: 0; text-indent: 0; }
-
-/* The ghost primary action ("+ N rounds") carries the madder as text; the
-   dark-set madder (#CB7B84) lands at 5.37:1 on paper — already past AA's 4.5 —
-   so this is a deliberate one-step brightening, not an AA exemption. Lighten it
-   in dark only; light's #8C2F39 is 7.39:1. */
-.dark .lt-actions .ant-btn-background-ghost { color: #D68A93; }
-
-/* Round divider text */
-.lt-round-rule {
-  letter-spacing: .4em;
-  text-indent: .4em;
-  font-size: 11px;
-}
-
 /* Dropdown / Menu — selected state uses color only, no heavy bg block.
    Token overrides in ThemeProvider should cover this; this is a CSS
    fallback for any antd internal style we cannot reach via tokens. */
@@ -853,7 +998,8 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
     text-align: start;
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 3px 10px;
     padding-top: 0;
   }
   .lt-speech-margin .lt-speech-name::after { display: none; }

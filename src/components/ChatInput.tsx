@@ -9,9 +9,10 @@ interface ChatInputProps {
   /** Overridden in a one-on-one chat, where "steer the discussion" describes a
    *  feature that does not exist — there is only one voice to talk to. */
   placeholder?: string;
+  submitLabel?: string;
 }
 
-export function ChatInput({ onSend, disabled, placeholder }: ChatInputProps) {
+export function ChatInput({ onSend, disabled, placeholder, submitLabel }: ChatInputProps) {
   const { t } = useTranslation();
   const [value, setValue] = useState('');
 
@@ -45,9 +46,9 @@ export function ChatInput({ onSend, disabled, placeholder }: ChatInputProps) {
         htmlType="submit"
         size="large"
         disabled={disabled || !value.trim()}
-        icon={<SendOutlined className="rtl:-scale-x-100" />}
+        icon={submitLabel ? undefined : <SendOutlined className="rtl:-scale-x-100" />}
       >
-        {t('chat.send')}
+        {submitLabel ?? t('chat.send')}
       </Button>
     </form>
   );

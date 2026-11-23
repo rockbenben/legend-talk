@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConversationStore } from '../stores/conversations';
 import { useNavigate } from 'react-router-dom';
-import { Input, Button, Spin, Alert, Typography, Divider, Space, Card, App } from 'antd';
+import { Input, Button, Spin, Alert, Typography, Divider, Space, App } from 'antd';
 import { CopyOutlined, EditOutlined, ReloadOutlined, BranchesOutlined, ArrowRightOutlined, AimOutlined } from '@ant-design/icons';
 import { Virtuoso } from 'react-virtuoso';
 import { STALL_TIMEOUT_MS } from '../adapters/sse';
@@ -771,48 +771,42 @@ export function ChatView({ conversationId }: ChatViewProps) {
         </div>
       )}
 
-      {/* Title bar — no own border; the participants bar below carries the single hairline */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 20px 2px' }}>
-        {editingTitle ? (
-          <Input
-            autoFocus
-            value={titleValue}
-            onChange={(e) => setTitleValue(e.target.value)}
-            onBlur={finishEditTitle}
-            onPressEnter={finishEditTitle}
-            onKeyDown={(e) => { if (e.key === 'Escape') setEditingTitle(false); }}
-            style={{ flex: 1, minWidth: 0 }}
+      <header className="lt-chat-header" style={{ padding: GUTTER }}>
+        <div className="lt-chat-header-inner" style={COLUMN}>
+          <div className="lt-chat-title-row">
+            {editingTitle ? (
+              <Input
+                autoFocus
+                aria-label={t('chat.rename')}
+                value={titleValue}
+                onChange={(e) => setTitleValue(e.target.value)}
+                onBlur={finishEditTitle}
+                onPressEnter={(e) => { if (!e.nativeEvent.isComposing && e.keyCode !== 229) finishEditTitle(); }}
+                onKeyDown={(e) => { if (e.key === 'Escape') setEditingTitle(false); }}
+              />
+            ) : (
+              <>
+                <h1 className="lt-chat-title" title={displayTitle}>{displayTitle}</h1>
+                <Button type="text" icon={<EditOutlined />} onClick={startEditTitle} aria-label={t('chat.rename')} title={t('chat.rename')} />
+              </>
+            )}
+          </div>
+          <ParticipantsBar
+            characters={characters}
+            conversationCharIds={conversation.characters}
+            isMulti={isMulti}
+            isGenerating={isGenerating}
+            currentSpeaker={roundtable.currentSpeaker}
+            rounds={rounds}
+            onRoundsChange={setRounds}
+            onAdd={() => setShowPicker(true)}
+            onRemove={(charId) => {
+              if (conversation.characters.length <= 1) return;
+              updateCharacters(conversationId, conversation.characters.filter((id) => id !== charId));
+            }}
           />
-        ) : (
-          <Title
-            level={2}
-            className="display-serif"
-            ellipsis
-            onClick={startEditTitle}
-            title={t('chat.rename')}
-            style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 20, fontWeight: 600, cursor: 'pointer' }}
-          >
-            {displayTitle}
-          </Title>
-        )}
-      </div>
-
-      <ParticipantsBar
-        characters={characters}
-        conversationCharIds={conversation.characters}
-        isMulti={isMulti}
-        isGenerating={isGenerating}
-        currentSpeaker={roundtable.currentSpeaker}
-        currentRound={roundtable.currentRound}
-        totalRounds={roundtable.totalRounds}
-        rounds={rounds}
-        onRoundsChange={setRounds}
-        onAdd={() => setShowPicker(true)}
-        onRemove={(charId) => {
-          if (conversation.characters.length <= 1) return;
-          updateCharacters(conversationId, conversation.characters.filter((id) => id !== charId));
-        }}
-      />
+        </div>
+      </header>
 
       {/* A precondition, not a message — kept out of the scroll container so it
           can't scroll away behind the transcript. Hidden while the summon veil
@@ -861,42 +855,16 @@ export function ChatView({ conversationId }: ChatViewProps) {
             // key — guard so .map() below can't throw (matches the sibling paths above).
             const questions = Array.isArray(rawQuestions) ? (rawQuestions as string[]) : [];
             return (
-              <div style={{ padding: '40px 0' }}>
-                <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
+              <div className="lt-chat-starters">
+                <p>
                   {t('chat.noMessages')}
-                </Text>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-                    gap: 12,
-                  }}
-                >
+                </p>
+                <div className="lt-starter-grid">
                   {questions.map((q) => (
-                    <Card
-                      key={q}
-                      size="small"
-                      hoverable
-                      onClick={() => handleSend(q)}
-                      styles={{ body: { padding: '14px 16px' } }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                        <span
-                          aria-hidden
-                          className="display-serif-italic"
-                          style={{
-                            fontSize: 28,
-                            lineHeight: 0.7,
-                            color: 'var(--ant-color-primary)',
-                            flexShrink: 0,
-                            paddingTop: 8,
-                          }}
-                        >
-                          “
-                        </span>
-                        <Text style={{ fontSize: 14, lineHeight: 1.55 }}>{q}</Text>
-                      </div>
-                    </Card>
+                    <button key={q} type="button" className="lt-starter" onClick={() => handleSend(q)}>
+                      <span>{q}</span>
+                      <ArrowRightOutlined className="rtl:-scale-x-100" />
+                    </button>
                   ))}
                 </div>
               </div>

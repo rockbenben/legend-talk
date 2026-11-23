@@ -1,10 +1,8 @@
 import { useLangPath } from '../hooks/useLangPath';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Input, Button, App, Tag, Typography } from 'antd';
-
-const { CheckableTag } = Tag;
-import { PlusOutlined, LinkOutlined } from '@ant-design/icons';
+import { Input, Button, App, Select } from 'antd';
+import { PlusOutlined, LinkOutlined, SearchOutlined } from '@ant-design/icons';
 import { CharacterCard } from './CharacterCard';
 import { CharacterEditor } from './CharacterEditor';
 import { presetCharacters } from '../characters/presets';
@@ -18,7 +16,7 @@ interface CharacterGridProps {
   selectedIds?: string[];
 }
 
-const CATEGORIES = ['all', 'philosophy', 'technology', 'business', 'strategy', 'science', 'psychology', 'economics', 'history', 'politics', 'literature', 'art', 'finance', 'education', 'religion', 'sociology'];
+const CATEGORIES = ['all', 'philosophy', 'technology', 'business', 'strategy', 'science', 'psychology', 'economics', 'history', 'politics', 'literature', 'art', 'finance', 'education', 'religion', 'sociology', 'custom'];
 
 export function CharacterGrid({ onStartChat, onSelect, selectedIds = [] }: CharacterGridProps) {
   const { t } = useTranslation();
@@ -30,15 +28,12 @@ export function CharacterGrid({ onStartChat, onSelect, selectedIds = [] }: Chara
   const favoriteCharacters = useSettingsStore((s) => s.favoriteCharacters);
   const toggleFavorite = useSettingsStore((s) => s.toggleFavorite);
 
-  const filtered = presetCharacters.filter((c) => {
-    if (category !== 'all' && !c.domain.includes(category)) return false;
-    if (search) {
-      const q = search.toLowerCase();
-      const name = t(`characters.${c.id}.name`).toLowerCase();
-      return name.includes(q) || c.id.includes(q);
-    }
-    return true;
-  });
+  const query = search.trim().toLowerCase();
+  const matches = presetCharacters.filter((c) =>
+    !query || t(`characters.${c.id}.name`).toLowerCase().includes(query) || c.id.includes(query),
+  );
+  const filtered = matches.filter((c) => category === 'all' || c.domain.includes(category));
+  const canCreateFromSearch = Boolean(query) && matches.length === 0;
 
   const sorted = [...filtered].sort((a, b) => {
     const aFav = favoriteCharacters.includes(a.id) ? 0 : 1;
@@ -50,8 +45,8 @@ export function CharacterGrid({ onStartChat, onSelect, selectedIds = [] }: Chara
   });
 
   const handleSearchSubmit = () => {
-    if (search && filtered.length === 0) {
-      const custom = generateCharacter(search);
+    if (canCreateFromSearch) {
+      const custom = generateCharacter(search.trim());
       // Persist so the character survives a reload (same reason as CharacterPicker) —
       // otherwise the conversation keeps only the id and the definition is lost.
       useSettingsStore.getState().saveCustomCharacter({ ...custom, displayName: search.trim() });
@@ -59,50 +54,51 @@ export function CharacterGrid({ onStartChat, onSelect, selectedIds = [] }: Chara
     }
   };
 
-  const copyCategoryLink = () => {
+  const copyCategoryLink = async () => {
     const url = `${window.location.origin}${window.location.pathname}#${lp('/chat')}?category=${category}`;
-    // Toast only on success — writeText fails in WeChat/restricted WebViews,
-    // and a false "copied" there is worse than silence.
-    navigator.clipboard.writeText(url).then(() => message.success(t('chat.linkCopied'))).catch(() => {});
+    try {
+      await navigator.clipboard.writeText(url);
+      message.success(t('chat.linkCopied'));
+    } catch {
+      message.error(t('chat.copyFailed'));
+    }
   };
 
   return (
     <div>
-      {/* Same ledger line as the hero topic field and the chat composer —
-          one instrument for writing, wherever it appears. */}
-      <div className="lt-ledger" style={{ marginBottom: 16 }}>
+      <div className="lt-registry-tools">
         <Input
-          variant="borderless"
+          className="lt-registry-search"
           size="large"
           allowClear
+          aria-label={t('home.search')}
+          prefix={<SearchOutlined />}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onPressEnter={handleSearchSubmit}
+          onPressEnter={(e) => {
+            if (!e.nativeEvent.isComposing && e.keyCode !== 229) handleSearchSubmit();
+          }}
           placeholder={t('home.search')}
-          style={{ paddingInline: 0 }}
         />
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 16 }}>
-        {CATEGORIES.map((c) => (
-          <CheckableTag
-            key={c}
-            checked={category === c}
-            onChange={() => setCategory(c)}
-            className="lt-chip"
-          >
-            {t(`home.categories.${c}`)}
-          </CheckableTag>
-        ))}
-        {category !== 'all' && (
-          <Button type="text" size="small" icon={<LinkOutlined />} onClick={copyCategoryLink} title={t('chat.copyCategoryLink')} />
-        )}
-      </div>
-      <div style={{ marginBottom: 16 }}>
-        <Button className="lt-add" icon={<PlusOutlined />} onClick={() => setShowEditor(true)}>
+        <div className="lt-registry-category">
+          <Select
+            size="large"
+            aria-label={t('home.categoryLabel')}
+            value={category}
+            onChange={setCategory}
+            options={CATEGORIES.map((value) => ({
+              value, label: t(value === 'all' ? 'home.allCategories' : `home.categories.${value}`),
+            }))}
+          />
+          {category !== 'all' && category !== 'custom' && (
+            <Button type="text" size="large" icon={<LinkOutlined />} onClick={copyCategoryLink} aria-label={t('chat.copyCategoryLink')} title={t('chat.copyCategoryLink')} />
+          )}
+        </div>
+        <Button size="large" icon={<PlusOutlined />} onClick={() => setShowEditor(true)}>
           {t('chat.createCharacter')}
         </Button>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
+      <div className="lt-character-grid">
         {sorted.map((c) => (
           <CharacterCard
             key={c.id}
@@ -115,14 +111,14 @@ export function CharacterGrid({ onStartChat, onSelect, selectedIds = [] }: Chara
           />
         ))}
       </div>
-      {/* No illustration — antd's default is a cartoon carton that has no
-          business on this paper. The line and the button are the whole message. */}
-      {search && filtered.length === 0 && (
-        <div style={{ padding: '48px 0', textAlign: 'center' }}>
-          <Typography.Paragraph type="secondary">{t('home.noMatch')}</Typography.Paragraph>
-          <Button type="primary" onClick={handleSearchSubmit}>
-            {t('home.startChat')} — {search}
-          </Button>
+      {filtered.length === 0 && (
+        <div className="lt-registry-empty">
+          <p>{t(canCreateFromSearch ? 'home.noMatch' : 'home.noFilterMatch')}</p>
+          {canCreateFromSearch ? (
+            <Button type="primary" onClick={handleSearchSubmit}>{t('home.startChat')} — {search.trim()}</Button>
+          ) : (
+            <Button onClick={() => setCategory('all')}>{t('home.allCategories')}</Button>
+          )}
         </div>
       )}
       {showEditor && (

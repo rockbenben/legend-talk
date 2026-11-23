@@ -1,8 +1,8 @@
-import { Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useEffect } from 'react';
-import { Layout as AntLayout, Dropdown, Button, theme as antTheme } from 'antd';
-import { GithubOutlined } from '@ant-design/icons';
+import { useEffect, useState } from 'react';
+import { Layout as AntLayout, Dropdown, Button } from 'antd';
+import { EllipsisOutlined, MenuOutlined, SettingOutlined } from '@ant-design/icons';
 import { useSettingsStore } from '../stores/settings';
 import { ensureLanguageLoaded } from '../i18n';
 import { ThemeToggle } from './ThemeToggle';
@@ -10,7 +10,11 @@ import { LanguageToggle } from './LanguageToggle';
 import { isRtlLang } from '../utils/lang';
 
 const { Header, Content } = AntLayout;
-const { useToken } = antTheme;
+
+export interface WorkspaceOutletContext {
+  historyOpen: boolean;
+  closeHistory: () => void;
+}
 
 interface NavLink { label: string; url: string }
 
@@ -54,7 +58,10 @@ export function Layout() {
   const { t, i18n } = useTranslation();
   const { lang } = useParams<{ lang?: string }>();
   const setLanguage = useSettingsStore((s) => s.setLanguage);
-  const { token } = useToken();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const workspace = useMatch(lang ? '/:lang/chat/:id?' : '/chat/:id?');
+  const settings = useMatch(lang ? '/:lang/settings' : '/settings');
+  const prefix = lang ? `/${lang}` : '';
 
   useEffect(() => {
     if (!lang) return;
@@ -102,6 +109,12 @@ export function Layout() {
   }, [i18n.language]);
 
   const menuPlacement = isRtlLang(i18n.language) ? 'bottomLeft' : 'bottomRight';
+  const otherLinks = [
+    { key: 'projects', type: 'group' as const, label: t('nav.more'), children: linksToItems(getProjectLinks(i18n.language)) },
+    { key: 'support', type: 'group' as const, label: t('nav.support'), children: linksToItems(getSupportLinks(i18n.language)) },
+    ...linksToItems([{ label: 'GitHub', url: 'https://github.com/rockbenben/legend-talk' }]),
+  ];
+  const outletContext: WorkspaceOutletContext = { historyOpen, closeHistory: () => setHistoryOpen(false) };
 
   return (
     <AntLayout
@@ -111,50 +124,44 @@ export function Layout() {
         paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
-      <Header
-        className="lt-masthead"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 16px',
-        }}
-      >
-        <h1
-          className="lt-brand"
-          onClick={() => navigate(lang ? `/${lang}/chat` : '/chat')}
-          style={{
-            margin: 0,
-            fontSize: 23,
-            lineHeight: 1,
-            cursor: 'pointer',
-            userSelect: 'none',
-            color: token.colorText,
-          }}
-        >
-          Legend <span className="lt-brand-talk">Talk</span>
-        </h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <Header className="lt-masthead">
+        <div className="lt-masthead-start">
+          {workspace && (
+            <span className="lt-mobile-history">
+              <Button
+                type="text"
+                icon={<MenuOutlined />}
+                aria-haspopup="dialog"
+                aria-expanded={historyOpen}
+                aria-label={t('nav.history')}
+                title={t('nav.history')}
+                onClick={() => setHistoryOpen(true)}
+              />
+            </span>
+          )}
+          <Link to={`${prefix}/chat`} className="lt-brand" aria-label={`Legend Talk · ${t('common.goHome')}`}>
+            Legend <span className="lt-brand-talk">Talk</span>
+          </Link>
+        </div>
+        <div className="lt-masthead-tools">
           <LanguageToggle />
           <ThemeToggle />
-          <Dropdown menu={{ items: linksToItems(getProjectLinks(i18n.language)) }} placement={menuPlacement} trigger={['click']}>
-            <Button type="text" className="lt-sm-up">{t('nav.more')}</Button>
-          </Dropdown>
-          <Dropdown menu={{ items: linksToItems(getSupportLinks(i18n.language)) }} placement={menuPlacement} trigger={['click']}>
-            <Button type="text" className="lt-sm-up">{t('nav.support')}</Button>
-          </Dropdown>
           <Button
             type="text"
-            href="https://github.com/rockbenben/legend-talk"
-            target="_blank"
-            rel="noopener noreferrer"
-            icon={<GithubOutlined />}
-            aria-label="GitHub"
+            className={settings ? 'lt-current-tool' : undefined}
+            onClick={() => { if (!settings) navigate(`${prefix}/settings`); }}
+            aria-current={settings ? 'page' : undefined}
+            icon={<SettingOutlined />}
+            aria-label={t('nav.settings')}
+            title={t('nav.settings')}
           />
+          <Dropdown menu={{ items: otherLinks }} placement={menuPlacement} trigger={['click']}>
+            <Button type="text" icon={<EllipsisOutlined />} aria-label={t('nav.more')} title={t('nav.more')} />
+          </Dropdown>
         </div>
       </Header>
-      <Content style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-        <Outlet />
+      <Content className="lt-layout-content">
+        <Outlet context={outletContext} />
       </Content>
     </AntLayout>
   );

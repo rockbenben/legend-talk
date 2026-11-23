@@ -1,9 +1,9 @@
 import { useLangPath } from '../hooks/useLangPath';
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Input, Button, Alert, Typography, Card, App, Space } from 'antd';
-import { ArrowRightOutlined, ThunderboltOutlined, CloseOutlined, LinkOutlined } from '@ant-design/icons';
+import { Input, Button, Alert, App } from 'antd';
+import { ArrowDownOutlined, ArrowRightOutlined, SwapOutlined, CloseOutlined, LinkOutlined } from '@ant-design/icons';
 import { ConversationList } from '../components/ConversationList';
 import { ChatView } from '../components/ChatView';
 import { CharacterGrid } from '../components/CharacterGrid';
@@ -15,9 +15,8 @@ import { presetCharacters } from '../characters/presets';
 import { generateCharacter } from '../characters/generator';
 import { roundtableTemplates } from '../characters/templates';
 import { WIDE_COLUMN } from '../utils/layout';
+import type { WorkspaceOutletContext } from '../components/Layout';
 import type { Character } from '../types';
-
-const { Title, Paragraph, Text } = Typography;
 
 const MAX_PARTICIPANTS = 10;
 
@@ -26,6 +25,7 @@ export function ChatPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const lp = useLangPath();
+  const { historyOpen, closeHistory } = useOutletContext<WorkspaceOutletContext>();
   const { message } = App.useApp();
   const createConversation = useConversationStore((s) => s.createConversation);
   // ⚠ 判据只有一份（prompt.ts）—— 见 ChatView 同处的说明。
@@ -82,6 +82,12 @@ export function ChatPage() {
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [topicInput, setTopicInput] = useState('');
+  const registryRef = useRef<HTMLElement>(null);
+
+  const showRegistry = () => {
+    registryRef.current?.focus({ preventScroll: true });
+    registryRef.current?.scrollIntoView({ block: 'start' });
+  };
 
   const handleAutoRoundtable = () => {
     const topic = topicInput.trim();
@@ -117,219 +123,160 @@ export function ChatPage() {
   };
 
   return (
-    <div style={{ display: 'flex', height: '100%', overflow: 'hidden' }}>
-      <ConversationList activeId={validId} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {validId ? (
-          <ChatView conversationId={validId} />
-        ) : (
-          <div style={{ height: '100%', overflowY: 'auto' }}>
-            <div style={{ padding: 'clamp(20px, 5vw, 96px)', ...WIDE_COLUMN, paddingBottom: 96 }}>
-              {/* Masthead */}
-              <div style={{ marginBottom: 32 }}>
-                <Title
-                  className="display-serif lt-title"
-                  level={1}
-                  style={{ margin: 0, fontSize: 'clamp(1.8rem, 5vw, 2.8rem)', lineHeight: 1.15 }}
-                >
-                  {t('home.title')}
-                </Title>
-                <Paragraph type="secondary" style={{ marginTop: 12, fontSize: 16, maxWidth: 640 }}>
-                  {t('home.subtitle')}
-                </Paragraph>
-              </div>
-
-              {/* Topic — the hero's own instrument, written on the same ledger
-                  line as the chat input. No card: the section title, the input
-                  border and the button border all repeated the same boundary. */}
-              {/* lt-column: the note below queries this width to decide whether
-                  its action still fits beside the message. */}
-              <div className="lt-column" style={{ marginBottom: 32 }}>
-              <div className="lt-ledger lt-ledger-hero lt-hero-row">
-                <Input
-                  className="lt-hero-input"
-                  variant="borderless"
-                  size="large"
-                  value={topicInput}
-                  onChange={(e) => setTopicInput(e.target.value)}
-                  onPressEnter={handleAutoRoundtable}
-                  placeholder={t('home.topicPlaceholder')}
-                />
-                {/* Random panel sits on the ledger line with 开始 — it is an
-                    alternative way to fill this one instrument, not a second
-                    hero action floating over the title. */}
-                <div className="lt-hero-actions">
-                <Button
-                  type="text"
-                  size="large"
-                  icon={<ThunderboltOutlined />}
-                  onClick={() => {
-                    const shuffled = [...presetCharacters].sort(() => Math.random() - 0.5);
-                    const charIds = shuffled.slice(0, 5).map((c) => c.id);
-                    const convId = createConversation('roundtable', charIds);
-                    navigate(lp(`/chat/${convId}`));
-                  }}
-                >
-                  {t('home.randomRoundtable')}
-                </Button>
-                <Button
-                  className="lt-send"
-                  type="primary"
-                  size="large"
-                  onClick={handleAutoRoundtable}
-                  disabled={!topicInput.trim()}
-                  icon={<ArrowRightOutlined className="rtl:-scale-x-100" />}
-                  iconPlacement="end"
-                >
-                  {t('home.autoRoundtable')}
-                </Button>
-                </div>
-              </div>
-
-              {/* Sits under the input it gates, as a note rather than a banner */}
-              {!isConfigured && (
-                <Alert
-                  className="lt-note"
-                  type="warning"
-                  showIcon
-                  title={t('home.apiKeyBanner')}
-                  action={<Button type="link" size="small" onClick={() => navigate(lp('/settings'))}>{t('chat.goSettings')}</Button>}
-                />
-              )}
-              </div>
-
-              {/* Templates */}
-              <div style={{ marginBottom: 32 }}>
-                <Title level={2} className="display-serif lt-title" style={{ marginBottom: 12, fontSize: 26 }}>
-                  {t('home.templates')}
-                </Title>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-                  {roundtableTemplates.map((tpl) => (
-                    <Card
-                      key={tpl.id}
-                      size="small"
-                      hoverable
-                      onClick={() => {
-                        const convId = createConversation('roundtable', tpl.characters, t(`templates.${tpl.id}.name`), tpl.id);
-                        navigate(lp(`/chat/${convId}`));
-                      }}
-                      styles={{ body: { padding: 12 } }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <div style={{ display: 'flex', flexShrink: 0 }}>
-                          {tpl.characters.slice(0, 3).map((cid, j) => {
-                            const char = presetCharacters.find((c) => c.id === cid);
-                            return char ? (
-                              <div
-                                key={cid}
-                                style={{
-                                  marginInlineStart: j > 0 ? -10 : 0,
-                                  // Later DOM children paint on top of earlier ones (default).
-                                  // First avatar = bottom, last = front.
-                                  position: 'relative',
-                                  zIndex: j + 1,
-                                }}
-                              >
-                                <Avatar emoji={char.avatar} color={char.color} size="sm" />
-                              </div>
-                            ) : null;
-                          })}
-                        </div>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <Text className="display-serif lt-title" ellipsis style={{ display: 'block', fontSize: 15 }}>
-                            {t(`templates.${tpl.id}.name`)}
-                          </Text>
-                          {/* Two-line clamp (.lt-clamp2): a single ellipsized
-                              line cut template descriptions mid-phrase on
-                              3-card rows; clamp keeps the whole thought when
-                              it wraps. */}
-                          <Text type="secondary" className="lt-clamp2" style={{ fontSize: 12 }}>
-                            {t(`templates.${tpl.id}.description`)}
-                          </Text>
-                        </div>
+    <div className="lt-workspace">
+      <ConversationList activeId={validId} mobileOpen={historyOpen} onCloseMobile={closeHistory} />
+      <div className="lt-workspace-content">
+        {validId ? <ChatView conversationId={validId} /> : (
+          <>
+            <div className="lt-home-scroll">
+              <div className="lt-home" style={WIDE_COLUMN}>
+                <section className="lt-home-hero" aria-labelledby="home-title">
+                  <div className="lt-home-intro">
+                    <h1 id="home-title">{t('home.title')}</h1>
+                    <p className="lt-home-subtitle">{t('home.subtitle')}</p>
+                    <form className="lt-topic-form" onSubmit={(e) => { e.preventDefault(); handleAutoRoundtable(); }}>
+                      <label htmlFor="roundtable-topic">{t('home.topicLabel')}</label>
+                      <Input.TextArea
+                        id="roundtable-topic"
+                        variant="borderless"
+                        autoSize={{ minRows: 2, maxRows: 5 }}
+                        value={topicInput}
+                        onChange={(e) => setTopicInput(e.target.value)}
+                        onPressEnter={(e) => {
+                          if (e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                          e.preventDefault();
+                          handleAutoRoundtable();
+                        }}
+                        placeholder={t('home.topicPlaceholder')}
+                      />
+                      <Button
+                        className="lt-main-action"
+                        type="primary"
+                        htmlType="submit"
+                        size="large"
+                        disabled={!topicInput.trim()}
+                        icon={<ArrowRightOutlined className="rtl:-scale-x-100" />}
+                        iconPlacement="end"
+                      >
+                        {t('home.autoRoundtable')}
+                      </Button>
+                    </form>
+                    {!isConfigured && (
+                      <div className="lt-column">
+                        <Alert
+                          className="lt-note"
+                          type="warning"
+                          showIcon
+                          title={t('home.apiKeyBanner')}
+                          action={<Button type="link" size="small" onClick={() => navigate(lp('/settings'))}>{t('chat.goSettings')}</Button>}
+                        />
                       </div>
-                    </Card>
-                  ))}
-                </div>
-              </div>
+                    )}
+                    <Button className="lt-registry-jump" type="text" icon={<ArrowDownOutlined />} onClick={showRegistry}>
+                      {t('home.pickPanelists')}
+                    </Button>
+                  </div>
+                  <div className="lt-home-engraving" aria-hidden="true">
+                    <img src={`${import.meta.env.BASE_URL}roundtable-engraving.webp`} width={840} height={840} loading="lazy" alt="" />
+                  </div>
+                </section>
 
-              {/* Registry */}
-              <div>
-                <Title level={2} className="display-serif lt-title" style={{ marginBottom: 12, fontSize: 26 }}>
-                  {t('home.registry')}
-                </Title>
-                <CharacterGrid
-                  onStartChat={handleStartChat}
-                  onSelect={handleSelect}
-                  selectedIds={selectedIds}
-                />
-              </div>
-            </div>
-
-            {selectedIds.length > 0 && (
-              <div
-                style={{
-                  position: 'sticky',
-                  bottom: 0,
-                  zIndex: 10,
-                  borderTop: '1px solid var(--ant-color-border-secondary)',
-                  background: 'var(--lt-paper)',
-                }}
-              >
-                <div style={{ ...WIDE_COLUMN, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: 6, overflowX: 'auto', minWidth: 0, flex: '1 1 auto' }}>
-                    {selectedIds.map((cid) => {
-                      const char = presetCharacters.find((c) => c.id === cid);
-                      if (!char) return null;
+                <section className="lt-home-section" aria-labelledby="templates-title">
+                  <div className="lt-home-section-heading">
+                    <h2 id="templates-title">{t('home.templates')}</h2>
+                    <Button
+                      type="text"
+                      icon={<SwapOutlined />}
+                      onClick={() => {
+                        const pool = [...presetCharacters];
+                        const charIds = Array.from({ length: 5 }, () =>
+                          pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id,
+                        );
+                        navigate(lp(`/chat/${createConversation('roundtable', charIds)}`));
+                      }}
+                    >
+                      {t('home.randomRoundtable')}
+                    </Button>
+                  </div>
+                  <div className="lt-template-grid">
+                    {roundtableTemplates.map((tpl) => {
+                      const name = t(`templates.${tpl.id}.name`);
                       return (
                         <button
-                          key={cid}
-                          onClick={() => setSelectedIds((prev) => prev.filter((x) => x !== cid))}
-                          title={t(`characters.${char.id}.name`)}
-                          style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, flexShrink: 0 }}
+                          type="button"
+                          className="lt-template"
+                          key={tpl.id}
+                          onClick={() => navigate(lp(`/chat/${createConversation('roundtable', tpl.characters, name, tpl.id)}`))}
                         >
-                          <Avatar emoji={char.avatar} color={char.color} size="sm" />
+                          <span className="lt-avatar-stack" aria-hidden="true">
+                            {tpl.characters.slice(0, 3).map((cid) => {
+                              const char = presetCharacters.find((c) => c.id === cid);
+                              return char && <span key={cid}><Avatar emoji={char.avatar} color={char.color} size="xs" /></span>;
+                            })}
+                          </span>
+                          <span className="lt-template-name">{name}</span>
+                          <ArrowRightOutlined className="lt-template-arrow rtl:-scale-x-100" />
+                          <span className="lt-template-description">{t(`templates.${tpl.id}.description`)}</span>
                         </button>
                       );
                     })}
                   </div>
-                  <Text type="secondary">
-                    {t('roundtable.selected', { count: selectedIds.length })}
-                  </Text>
-                  <Space style={{ marginInlineStart: 'auto' }}>
-                    <Button
-                      type="primary"
-                      size="large"
-                      onClick={startRoundtable}
-                      disabled={selectedIds.length < 2}
-                      icon={<ArrowRightOutlined className="rtl:-scale-x-100" />}
-                      iconPlacement="end"
-                    >
-                      {t('roundtable.start')}
-                    </Button>
+                </section>
+
+                <section className="lt-home-section" ref={registryRef} tabIndex={-1} aria-labelledby="registry-title">
+                  <div className="lt-home-section-heading">
+                    <h2 id="registry-title">{t('home.registry')}</h2>
+                  </div>
+                  <CharacterGrid onStartChat={handleStartChat} onSelect={handleSelect} selectedIds={selectedIds} />
+                </section>
+              </div>
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div className="lt-lineup-tray">
+                <div className="lt-lineup-inner" style={WIDE_COLUMN}>
+                  <div className="lt-lineup-selection">
+                    <span role="status">
+                      {selectedIds.length === 1 ? t('roundtable.chooseOneMore') : t('roundtable.selected', { count: selectedIds.length })}
+                    </span>
+                    {selectedIds.map((cid) => {
+                      const char = presetCharacters.find((c) => c.id === cid);
+                      if (!char) return null;
+                      const label = `${t('roundtable.removeFromRoundtable')}: ${t(`characters.${cid}.name`)}`;
+                      return (
+                        <button type="button" key={cid} aria-label={label} title={label} onClick={() => handleSelect(char)}>
+                          <Avatar emoji={char.avatar} color={char.color} size="xs" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="lt-lineup-actions">
                     {selectedIds.length >= 2 && (
                       <Button
-                        className="lt-sm-up"
+                        type="text"
+                        aria-label={t('chat.copyLineupLink')}
+                        title={t('chat.copyLineupLink')}
                         icon={<LinkOutlined />}
-                        onClick={() => {
+                        onClick={async () => {
                           const url = `${window.location.origin}${window.location.pathname}#${lp('/chat')}?chars=${selectedIds.join(',')}`;
-                          // Toast only on success — writeText fails in WeChat/restricted
-                          // WebViews, and a false "copied" there is worse than silence.
-                          // A failure still gets a word: the click did happen.
-                          navigator.clipboard.writeText(url)
-                            .then(() => message.success(t('chat.linkCopied')))
-                            .catch(() => message.error(t('chat.copyFailed')));
+                          try {
+                            await navigator.clipboard.writeText(url);
+                            message.success(t('chat.linkCopied'));
+                          } catch {
+                            message.error(t('chat.copyFailed'));
+                          }
                         }}
-                      >
-                        {t('chat.copyLineupLink')}
-                      </Button>
+                      />
                     )}
-                    <Button type="text" icon={<CloseOutlined />} onClick={() => setSelectedIds([])} />
-                  </Space>
+                    <Button type="text" icon={<CloseOutlined />} onClick={() => setSelectedIds([])} aria-label={t('common.clearSelection')} title={t('common.clearSelection')} />
+                    <Button className="lt-main-action" type="primary" onClick={startRoundtable} disabled={selectedIds.length < 2}>
+                      {t('roundtable.start')}
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
-          </div>
+          </>
         )}
       </div>
     </div>

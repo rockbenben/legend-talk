@@ -2,12 +2,14 @@ import { useLangPath } from '../hooks/useLangPath';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
-import { Drawer, Input, Button, Typography, theme as antTheme } from 'antd';
+import { Drawer, Input, Button, Dropdown, Modal } from 'antd';
 import {
   PlusOutlined,
-  MenuOutlined,
-  SettingOutlined,
-  CloseOutlined,
+  HistoryOutlined,
+  EllipsisOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  CommentOutlined,
   MenuFoldOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
@@ -32,11 +34,10 @@ function formatRelative(ts: number, lng: string): string {
   return new Intl.DateTimeFormat(lng, { month: 'short', day: 'numeric' }).format(ts);
 }
 
-const { Text } = Typography;
-const { useToken } = antTheme;
-
 interface ConversationListProps {
   activeId?: string;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 function useIsMobile() {
@@ -49,23 +50,19 @@ function useIsMobile() {
   return isMobile;
 }
 
-export function ConversationList({ activeId }: ConversationListProps) {
+export function ConversationList({ activeId, mobileOpen, onCloseMobile }: ConversationListProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const lp = useLangPath();
-  const { token } = useToken();
   const conversations = useConversationStore((s) => s.conversations);
   const deleteConversation = useConversationStore((s) => s.deleteConversation);
   const renameConversation = useConversationStore((s) => s.renameConversation);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
   const isMobile = useIsMobile();
-  const [collapsed, setCollapsed] = useState(isMobile);
+  const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-
-  useEffect(() => {
-    setCollapsed(isMobile);
-  }, [isMobile]);
 
   const getDisplayTitle = (conv: typeof conversations[0]) => {
     if (conv.title) return conv.title;
@@ -74,7 +71,7 @@ export function ConversationList({ activeId }: ConversationListProps) {
         const c = presetCharacters.find((p) => p.id === id);
         return c ? (t(`characters.${c.id}.name`)) : id;
       })
-      .join(', ');
+      .join(', ') || t('chat.untitled');
   };
 
   const filteredConversations = useMemo(() => {
@@ -111,237 +108,146 @@ export function ConversationList({ activeId }: ConversationListProps) {
     setEditingId(null);
   };
 
+  const newConversation = () => {
+    navigate(lp('/chat'));
+    onCloseMobile?.();
+  };
+
   const renderListBody = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ padding: '12px 12px 8px', display: 'flex', gap: 8 }}>
-        <Button
-          icon={<PlusOutlined />}
-          onClick={() => { navigate(lp('/chat')); if (isMobile) setCollapsed(true); }}
-          block
-        >
-          {t('chat.newChat')}
-        </Button>
-        {!isMobile && (
+    <div className="lt-history">
+      {!isMobile && (
+        <div className="lt-history-heading">
+          <h2>{t('nav.history')}</h2>
           <Button
             type="text"
             icon={<MenuFoldOutlined className="rtl:-scale-x-100" />}
+            aria-label={t('nav.hideHistory')}
+            title={t('nav.hideHistory')}
             onClick={() => setCollapsed(true)}
           />
-        )}
-      </div>
-      <div style={{ padding: '0 12px 8px' }}>
+        </div>
+      )}
+      <div className="lt-history-controls">
+        <Button className="lt-history-new" icon={<PlusOutlined />} onClick={newConversation} block>
+          {t('chat.newChat')}
+        </Button>
         <Input
           allowClear
+          variant="borderless"
+          aria-label={t('chat.searchConversations')}
           placeholder={t('chat.searchConversations')}
           prefix={<SearchOutlined />}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
       </div>
-      <div style={{ flex: 1, overflowY: 'auto' }}>
+      <div className="lt-history-list">
         {filteredConversations.length === 0 ? (
-          // 「暂无对话」说的是【你一条都没有】,而搜索没匹配上时说的是【有,但不是
-          // 这些】。混成一句话,用户会以为自己的记录没了 —— 数据其实都在,清空
-          // 搜索词就回来。两种情况必须分开说。
-          <Text type="secondary" style={{ display: 'block', padding: '32px 16px', textAlign: 'center', fontSize: 13 }}>
+          <p className="lt-history-empty">
             {searchQuery.trim() ? t('chat.noSearchResults') : t('chat.noConversations')}
-          </Text>
+          </p>
         ) : (
           filteredConversations.map((conv) => {
+            const title = getDisplayTitle(conv);
             const isActive = activeId === conv.id;
             const chars = conv.characters
               .map((id) => presetCharacters.find((p) => p.id === id))
               .filter((c): c is NonNullable<typeof c> => !!c);
-            const visibleChars = chars.slice(0, 3);
-            const extraChars = chars.length - visibleChars.length;
             const time = formatRelative(conv.updatedAt || conv.createdAt, i18n.language);
             return (
-              <div
-                key={conv.id}
-                className="group"
-                onClick={() => { navigate(lp(`/chat/${conv.id}`)); if (isMobile) setCollapsed(true); }}
-                onDoubleClick={(e) => { e.stopPropagation(); startEditing(conv); }}
-                style={{
-                  padding: '10px 14px',
-                  cursor: 'pointer',
-                  // Active reads as a marginal rule + red title — a tinted
-                  // background block would fight the "one hairline, no fill"
-                  // doctrine (and turns into a muddy maroon in dark mode).
-                  // --lt-madder, not token.colorPrimary: the dark algorithm
-                  // DERIVES a slightly browner primary (#B06C73, 4.19:1 — under
-                  // AA at 15px), while the CSS variable is the design's own
-                  // madder at 7.39:1 light / 5.37:1 dark.
-                  borderInlineStart: isActive ? '2px solid var(--lt-madder)' : '2px solid transparent',
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {/* Meta row leads: avatars + time are the scan anchors, the
-                      title gets the full row width beneath them. */}
-                  {chars.length > 0 ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <div style={{ display: 'flex', flexShrink: 0 }}>
-                        {visibleChars.map((c, j) => (
-                          <div
-                            key={c.id}
-                            style={{
-                              marginInlineStart: j > 0 ? -6 : 0,
-                              position: 'relative',
-                              zIndex: j + 1,
-                            }}
-                          >
-                            <Avatar emoji={c.avatar} color={c.color} size="xs" />
-                          </div>
+              <div key={conv.id} className="lt-history-row" data-active={isActive}>
+                {editingId === conv.id ? (
+                  <Input
+                    size="small"
+                    autoFocus
+                    aria-label={t('chat.rename')}
+                    value={editValue}
+                    onChange={(e) => setEditValue(e.target.value)}
+                    onBlur={finishEditing}
+                    onPressEnter={(e) => { if (!e.nativeEvent.isComposing && e.keyCode !== 229) finishEditing(); }}
+                    onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null); }}
+                  />
+                ) : (
+                  <Link
+                    to={lp('/chat/' + conv.id)}
+                    className="lt-history-link"
+                    aria-label={title}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={onCloseMobile}
+                  >
+                    <span className="lt-history-title" title={title}>{title}</span>
+                    <span className="lt-history-meta" aria-hidden="true">
+                      <span className="lt-avatar-stack">
+                        {chars.slice(0, 3).map((c) => (
+                          <span key={c.id}><Avatar emoji={c.avatar} color={c.color} size="xs" /></span>
                         ))}
-                      </div>
-                      {extraChars > 0 && (
-                        <Text type="secondary" style={{ fontSize: 11, flexShrink: 0 }}>+{extraChars}</Text>
-                      )}
-                      <Text
-                        type="secondary"
-                        style={{
-                          fontSize: 11,
-                          fontFamily: 'ui-monospace, "JetBrains Mono", Menlo, monospace',
-                          marginInlineStart: 'auto',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {time}
-                      </Text>
-                    </div>
-                  ) : (
-                    <Text type="secondary" style={{ fontSize: 11 }}>{time}</Text>
-                  )}
-                  {/* Title row: title + delete on hover/focus (touch: always, via .lt-reveal) */}
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      {editingId === conv.id ? (
-                        <Input
-                          size="small"
-                          autoFocus
-                          value={editValue}
-                          onChange={(e) => setEditValue(e.target.value)}
-                          onBlur={finishEditing}
-                          onPressEnter={finishEditing}
-                          onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null); }}
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      ) : (
-                        <Link
-                          to={lp('/chat/' + conv.id)}
-                          className="display-serif"
-                          aria-current={isActive ? 'page' : undefined}
-                          onClick={e => { e.stopPropagation(); if (isMobile) setCollapsed(true); }}
-                          style={{
-                            fontSize: 15,
-                            fontWeight: isActive ? 600 : 500,
-                            color: isActive ? 'var(--lt-madder)' : token.colorText,
-                            display: 'block',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {getDisplayTitle(conv)}
-                        </Link>
-                      )}
-                    </div>
-                    <Button
-                      type="text"
-                      size="small"
-                      icon={<CloseOutlined style={{ fontSize: 11 }} />}
-                      className="opacity-0 group-hover:!opacity-100 group-focus-within:!opacity-100 lt-reveal"
-                      style={{ color: token.colorTextTertiary, flexShrink: 0 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteConversation(conv.id);
-                        if (activeId === conv.id) navigate(lp('/chat'));
-                      }}
-                    />
-                  </div>
-                </div>
+                        {chars.length === 0 && <CommentOutlined />}
+                      </span>
+                      {time}
+                    </span>
+                  </Link>
+                )}
+                <Dropdown
+                  trigger={['click']}
+                  menu={{ items: [
+                    { key: 'rename', icon: <EditOutlined />, label: t('chat.rename'), onClick: () => startEditing(conv) },
+                    { key: 'delete', icon: <DeleteOutlined />, label: t('chat.deleteConversation'), danger: true, onClick: () => setDeleting({ id: conv.id, title }) },
+                  ] }}
+                >
+                  <Button
+                    type="text"
+                    icon={<EllipsisOutlined />}
+                    aria-label={`${t('nav.more')}: ${title}`}
+                    title={t('nav.more')}
+                  />
+                </Dropdown>
               </div>
             );
           })
         )}
       </div>
-      <div style={{ padding: 12, borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-        <Button
-          type="text"
-          icon={<SettingOutlined />}
-          onClick={() => { navigate(lp('/settings')); if (isMobile) setCollapsed(true); }}
-          block
-          style={{ textAlign: 'start', justifyContent: 'flex-start' }}
-        >
-          {t('nav.settings')}
-        </Button>
-      </div>
     </div>
   );
 
-  if (!isMobile && collapsed) {
-    return (
-      <div
-        style={{
-          width: 44,
-          borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          padding: '8px 0',
-          gap: 4,
-        }}
-      >
-        <Button type="text" icon={<MenuOutlined />} onClick={() => setCollapsed(false)} />
-        <div style={{ flex: 1 }} />
-        <Button type="text" icon={<SettingOutlined />} onClick={() => navigate(lp('/settings'))} title={t('nav.settings')} />
-      </div>
-    );
-  }
-
-  if (isMobile) {
-    return (
-      <>
-        <div
-          style={{
-            width: 44,
-            borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            padding: '8px 0',
-          }}
-        >
-          <Button type="text" icon={<MenuOutlined />} onClick={() => setCollapsed(false)} />
-          <div style={{ flex: 1 }} />
-          <Button type="text" icon={<SettingOutlined />} onClick={() => navigate(lp('/settings'))} />
-        </div>
+  return (
+    <>
+      {isMobile ? (
         <Drawer
+          title={t('nav.history')}
           placement={isRtlLang(i18n.language) ? 'right' : 'left'}
-          open={!collapsed}
-          onClose={() => setCollapsed(true)}
-          // `size`, not `width` — antd 6 deprecated `width` in favour of it
-          // ("Will be removed in next major version"), and this Drawer only
-          // mounts on phones, so the warning only ever showed up in mobile QA.
-          size="80vw"
-          styles={{ body: { padding: 0 }, header: { display: 'none' } }}
+          open={mobileOpen}
+          onClose={onCloseMobile}
+          size="min(86vw, 340px)"
+          className="lt-history-drawer"
+          styles={{ body: { padding: 0 } }}
         >
           {renderListBody()}
         </Drawer>
-      </>
-    );
-  }
-
-  return (
-    <aside
-      style={{
-        width: 272,
-        flexShrink: 0,
-        height: '100%',
-        borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
-        background: token.colorBgContainer,
-      }}
-    >
-      {renderListBody()}
-    </aside>
+      ) : (
+        <aside className={collapsed ? 'lt-history-rail' : 'lt-history-panel'} aria-label={t('nav.history')}>
+          {collapsed ? (
+            <>
+              <Button type="text" icon={<HistoryOutlined />} onClick={() => setCollapsed(false)} aria-label={t('nav.history')} title={t('nav.history')} />
+              <Button type="text" icon={<PlusOutlined />} onClick={newConversation} aria-label={t('chat.newChat')} title={t('chat.newChat')} />
+            </>
+          ) : renderListBody()}
+        </aside>
+      )}
+      <Modal
+        open={deleting !== null}
+        title={t('chat.deleteConversation')}
+        okText={t('chat.deleteConversation')}
+        okButtonProps={{ danger: true }}
+        onCancel={() => setDeleting(null)}
+        onOk={() => {
+          if (!deleting) return;
+          deleteConversation(deleting.id);
+          if (activeId === deleting.id) navigate(lp('/chat'));
+          setDeleting(null);
+        }}
+      >
+        <p className="lt-delete-title">{deleting?.title}</p>
+      </Modal>
+    </>
   );
 }

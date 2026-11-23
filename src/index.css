@@ -179,30 +179,402 @@ body::before {
 /* "Add" affordances are dashed to read as an empty slot, not a command. */
 .lt-add.ant-btn { border-style: dashed; }
 
-/* Two-line clamp for card descriptions — as a class, not an inline style:
-   antd Typography drops the -webkit-line-clamp keys from its style prop,
-   leaving a clipped -webkit-box with no visible line count. */
-.lt-clamp2 {
+/* Workspace navigation */
+.ant-layout-header.lt-masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: clamp(12px, 2vw, 24px);
+  border-block-end: 1px solid var(--lt-rule);
+  background: var(--lt-paper-elevated);
+}
+.lt-masthead-start, .lt-masthead-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.lt-brand {
+  color: var(--lt-ink);
+  font-family: 'Fraunces', var(--lt-serif-display);
+  font-size: clamp(19px, 3.5vw, 24px);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.lt-brand-talk {
+  color: var(--lt-madder);
+  font-style: italic;
+  font-weight: 600;
+}
+.lt-masthead-tools .lt-current-tool { color: var(--lt-madder); }
+.lt-layout-content, .lt-workspace-content { flex: 1; min-width: 0; min-height: 0; }
+.lt-layout-content { overflow: hidden; }
+.lt-workspace { display: flex; height: 100%; }
+.lt-workspace-content { display: flex; flex-direction: column; overflow: hidden; }
+.lt-mobile-history { display: none; }
+
+@media (max-width: 767px) {
+  .lt-mobile-history { display: inline-flex; }
+  .lt-masthead-start, .lt-masthead-tools { gap: 2px; }
+  .ant-layout-header.lt-masthead { padding-inline: 8px; }
+}
+
+.lt-history-panel, .lt-history-rail {
+  flex-shrink: 0;
+  background: var(--lt-paper-deep);
+  border-inline-end: 1px solid var(--lt-rule-faint);
+}
+.lt-history-panel { width: clamp(210px, 18vw, 252px); }
+.lt-history-rail {
+  width: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-block-start: 16px;
+}
+.lt-history {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 14px 10px 0;
+}
+.lt-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 8px 0;
+}
+.lt-history-heading h2 {
+  color: var(--lt-ink);
+  font: 600 22px/1.2 var(--lt-serif-display);
+}
+.lt-history-controls {
+  display: grid;
+  gap: 10px;
+  padding: 14px 6px 10px;
+  border-block-end: 1px solid var(--lt-rule);
+}
+.lt-history-drawer .lt-history-controls { padding-block-start: 0; }
+.lt-history-controls .lt-history-new.ant-btn {
+  justify-content: flex-start;
+  min-height: 40px;
+  background: var(--lt-paper-elevated);
+  border-color: var(--lt-rule-dark);
+  font-weight: 600;
+}
+.lt-history-controls .lt-history-new.ant-btn:hover { border-color: var(--lt-madder); }
+.lt-history-controls .ant-input::placeholder { color: var(--lt-ink-soft); }
+.lt-registry-tools .ant-input::placeholder { color: var(--lt-ink-faint); }
+.lt-history-list { flex: 1; overflow-y: auto; padding: 5px 2px 12px; }
+.lt-history-empty { padding: 16px 10px; color: var(--lt-ink-soft); font-size: 13px; }
+.lt-history-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-block-end: 1px solid var(--lt-rule-faint);
+  border-inline-start: 2px solid transparent;
+  padding-inline: 8px 4px;
+}
+.lt-history-row:hover, .lt-history-row:focus-within { background: var(--lt-paper); }
+.lt-history-row[data-active="true"] { background: var(--lt-paper-elevated); border-inline-start-color: var(--lt-madder); }
+.lt-history-row[data-active="true"] .lt-history-title { color: var(--lt-madder); }
+.lt-history-link {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding-block: 10px;
+}
+.lt-history-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--lt-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.lt-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lt-ink-soft);
+  font-size: 11px;
+}
+.lt-avatar-stack { display: inline-flex; align-items: center; }
+.lt-avatar-stack > span + span { margin-inline-start: -5px; }
+.lt-delete-title { overflow-wrap: anywhere; }
+
+/* Home */
+.lt-home-scroll { flex: 1; min-height: 0; overflow: auto; }
+.lt-home {
+  --lt-home-gutter: clamp(16px, 4vw, 56px);
+  container-type: inline-size;
+  padding: clamp(24px, 4vw, 48px) var(--lt-home-gutter) 48px;
+}
+.lt-home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.27fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(14px, 4cqi, 48px);
+  border-block-end: 1px solid var(--lt-rule);
+  padding-block-end: clamp(26px, 4cqi, 44px);
+}
+.lt-home-intro h1,
+.lt-home-section h2,
+.lt-chat-title {
+  color: var(--lt-ink);
+  font-family: var(--lt-serif-display);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lt-home-intro h1 {
+  font-size: clamp(2.1rem, 5.7cqi, 4.25rem);
+  line-height: 1.07;
+  text-wrap: balance;
+}
+.lt-home-subtitle { margin-block: 12px 20px; color: var(--lt-ink-soft); font-size: clamp(15px, 1.8cqi, 18px); }
+.lt-home-engraving {
+  display: grid;
+  place-items: center;
+  border-block: 1px solid var(--lt-rule);
+  background: var(--lt-paper-deep);
+  padding: clamp(6px, 1.15cqi, 14px);
+}
+.lt-home-engraving img {
+  width: min(100%, 376px);
+  height: auto;
+  filter: contrast(1.08) brightness(1.075);
+  mix-blend-mode: multiply;
+}
+.dark .lt-home-engraving img {
+  filter: brightness(.76) saturate(.8);
+  mix-blend-mode: normal;
+}
+.lt-topic-form, .lt-chat-composer {
+  border: 1px solid var(--lt-rule-dark);
+  border-radius: 2px;
+  background: var(--lt-paper-elevated);
+}
+.lt-topic-form:focus-within, .lt-chat-composer:focus-within { border-color: var(--lt-madder); }
+.lt-topic-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+}
+.lt-topic-form label {
+  color: var(--lt-ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.lt-topic-form textarea.ant-input {
+  color: var(--lt-ink);
+  padding: 0;
+  font-size: 17px;
+  line-height: 1.55;
+}
+:is(.lt-topic-form, .lt-chat-composer) textarea.ant-input::placeholder { color: var(--lt-ink-faint); }
+.lt-topic-form .lt-main-action { align-self: flex-end; }
+.lt-main-action.ant-btn-primary:not(:disabled) {
+  background: var(--lt-madder);
+  color: var(--lt-paper);
+  font-weight: 600;
+}
+.lt-main-action.ant-btn-primary:not(:disabled):hover {
+  background: var(--lt-madder);
+  color: var(--lt-paper);
+  filter: brightness(.91);
+}
+.lt-main-action.ant-btn-primary:disabled { color: var(--lt-ink-soft); background: var(--lt-paper-deep); }
+.lt-topic-form .lt-main-action, .lt-lineup-actions .lt-main-action {
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+  text-align: start;
+}
+.lt-registry-jump.ant-btn { margin-block-start: 8px; padding-inline: 7px; color: var(--lt-madder); }
+.lt-home-section { padding-block-start: clamp(20px, 3cqi, 34px); }
+.lt-home-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-block-end: 12px;
+}
+.lt-home-section h2 { font-size: clamp(24px, 3.6cqi, 36px); line-height: 1.15; }
+.lt-template-grid, .lt-character-grid, .lt-starter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.lt-template-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px;
+  border-block-start: 1px solid var(--lt-rule);
+}
+.lt-template {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  gap: 5px 10px;
+  padding: 13px 6px 15px;
+  border-block-end: 1px solid var(--lt-rule);
+  text-align: start;
+  cursor: pointer;
+}
+.lt-template:hover, .lt-starter:hover { background: var(--lt-paper-deep); }
+.lt-template-name { font: 700 19px/1.2 var(--lt-serif-display); color: var(--lt-ink); }
+.lt-template-arrow { color: var(--lt-madder); font-size: 13px; }
+.lt-template-description { grid-column: 2 / -1; color: var(--lt-ink-soft); font-size: 13px; line-height: 1.4; }
+
+.lt-registry-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block-end: 14px;
+}
+.lt-registry-search { flex: 1 1 210px; min-width: 0; }
+.lt-registry-category { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.lt-registry-category .ant-select { min-width: min(145px, 100%); }
+.lt-character-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 255px), 1fr));
+  gap: 10px;
+}
+.lt-character {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--lt-rule-faint);
+  background: var(--lt-paper-elevated);
+}
+.lt-character[data-selected="true"] { border-color: var(--lt-madder); }
+.lt-character[data-selected="true"] .lt-character-actions .ant-btn[aria-pressed="true"] { color: var(--lt-madder); }
+.lt-character-heading { display: flex; align-items: flex-start; gap: 10px; }
+.lt-character-heading > .ant-avatar { flex-shrink: 0; }
+.lt-character-identity { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lt-character-identity h3 { color: var(--lt-ink); font: 700 19px/1.2 var(--lt-serif-display); }
+.lt-character-identity p { color: var(--lt-ink-soft); font-size: 12px; }
+.lt-character-actions { display: flex; justify-content: space-between; gap: 4px; }
+.lt-character-actions .ant-btn {
+  height: auto;
+  min-height: 30px;
+  padding-inline: 4px;
+  white-space: normal;
+  text-align: start;
+}
+.lt-registry-empty { padding: 36px 0; color: var(--lt-ink-soft); text-align: center; }
+.lt-registry-empty p { margin-block-end: 10px; }
+.lt-lineup-tray { border-block-start: 1px solid var(--lt-rule); background: var(--lt-paper-elevated); }
+.lt-lineup-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px clamp(12px, 4vw, 56px);
+}
+.lt-lineup-selection { display: flex; min-width: 0; align-items: center; gap: 2px; overflow-x: auto; color: var(--lt-ink-soft); }
+.lt-lineup-selection > span {
+  flex-shrink: 0;
+  max-inline-size: calc(100% - 34px);
+  padding-inline-end: 5px;
+  font-size: 13px;
+}
+.lt-lineup-selection > button { flex: 0 0 30px; height: 32px; cursor: pointer; }
+.lt-lineup-selection > button:hover .ant-avatar { outline: 1px solid var(--lt-madder); }
+.lt-lineup-actions { display: flex; gap: 3px; align-items: center; margin-inline-start: auto; }
+
+@container (max-width: 650px) {
+  .lt-home-hero { grid-template-columns: minmax(0, 1fr); }
+  .lt-home-engraving { display: none; }
+}
+@container (max-width: 760px) {
+  .lt-template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 480px) {
+  .lt-template-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Chat */
+.lt-chat-header { border-block-end: 1px solid var(--lt-rule-faint); }
+.lt-chat-header-inner { padding-block: 10px 8px; }
+.lt-chat-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lt-chat-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  font-size: clamp(23px, 3vw, 32px);
+  line-height: 1.15;
 }
-
-/* ── Masthead (Layout header) — one quiet hairline ── */
-.lt-masthead {
-  border-bottom: 1px solid var(--lt-rule) !important;
+.lt-participants {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin-block-start: 6px;
 }
-.lt-brand {
-  font-family: 'Fraunces', var(--lt-serif-display);
-  font-weight: 700;
-  letter-spacing: .015em;
+.lt-participant-list {
+  display: flex;
+  flex: 1 1 248px;
+  gap: 5px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 3px 2px;
 }
-.lt-brand .lt-brand-talk {
-  font-style: italic;
-  font-weight: 600;
-  color: var(--lt-madder);
+.lt-participant {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 3px 7px;
+  background: var(--lt-paper-deep);
+  color: var(--lt-ink);
+  white-space: nowrap;
+  font-size: 13px;
 }
+.lt-participant[data-speaking="true"] { color: var(--lt-madder); box-shadow: inset 0 -2px var(--lt-madder); }
+.lt-participant-tools, .lt-round-count { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.lt-participant-tools { margin-inline-start: auto; }
+.lt-round-count { color: var(--lt-ink-soft); font-size: 13px; }
+.lt-chat-starters { padding-block: clamp(12px, 4vh, 42px); }
+.lt-chat-starters > p { margin-block-end: 12px; font-size: 16px; color: var(--lt-ink-soft); }
+.lt-starter-grid { gap: 8px; }
+.lt-starter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid var(--lt-rule);
+  background: var(--lt-paper-elevated);
+  color: var(--lt-ink);
+  line-height: 1.5;
+  text-align: start;
+  cursor: pointer;
+}
+.lt-starter > .anticon { color: var(--lt-madder); flex-shrink: 0; font-size: 13px; }
+.lt-chat-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 9px 0 12px;
+  padding: 6px;
+}
+.lt-chat-composer textarea.ant-input { padding: 9px 6px; font-size: 16px; }
+.lt-chat-composer .lt-main-action { flex-shrink: 0; }
+:is(.lt-brand, .lt-history-link, .lt-template, .lt-starter, .lt-lineup-selection > button):focus-visible {
+  outline: 2px solid var(--lt-madder);
+  outline-offset: 2px;
+}
+.lt-history-link:focus-visible, .lt-lineup-selection > button:focus-visible { outline-offset: -2px; }
 
 /* ── Character speech: marginal speaker label + transcript body ── */
 .lt-speech {
@@ -274,7 +646,7 @@ body::before {
    every glyph snaps to its isolated form (caught live on 「المنسق」 at .38em).
    Under RTL the tracked small-caps labels lose tracking AND the optical
    indent that compensated it; hierarchy still reads through size and color. */
-html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-head > span, .lt-round-rule, .lt-send.ant-btn, .lt-actions .ant-btn) {
+html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-head > span, .lt-round-rule, .lt-actions .ant-btn) {
   letter-spacing: normal;
   text-indent: 0;
 }
@@ -347,56 +719,6 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
 }
 .lt-synthesis-body strong, .lt-synthesis-body b { color: var(--lt-ink); }
 
-/* ── Ledger-line input (ChatInput) ── */
-.lt-ledger {
-  border-bottom: 1px solid var(--lt-rule);
-  transition: border-color .25s;
-}
-.lt-ledger:focus-within {
-  border-bottom-color: var(--lt-madder);
-}
-.lt-ledger :is(input, textarea) {
-  font-family: var(--lt-serif-body) !important;
-  font-size: 16px !important;
-}
-.lt-ledger :is(input, textarea)::placeholder {
-  font-style: italic;
-  color: var(--lt-ink-faint) !important;
-}
-/* Home hero writes on the same ledger line, one size up */
-.lt-ledger-hero :is(input, textarea) { font-size: clamp(17px, 2.2vw, 21px) !important; }
-
-/* ── Home hero row ──
-   The topic field and the two buttons share one ledger line. On a phone the
-   buttons take ~205px of a ~335px column and the field is left with ~30px —
-   the placeholder collapses to "E…" and there is nothing left to read. Below
-   the breakpoint the field takes the whole line and the buttons sit under it,
-   right-aligned. The flex settings live here rather than inline so the media
-   query can reach them (an inline `flex` would win over any rule here). */
-.lt-hero-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-/* min-width:0 — a bare <input> in a flex row keeps a ~20ch intrinsic width and
-   overflows narrow screens otherwise (same guard ChatInput uses around its
-   textarea). */
-.lt-hero-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-inline: 0;
-}
-.lt-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-@media (max-width: 639px) {
-  .lt-hero-row { flex-direction: column; align-items: stretch; gap: 8px; }
-  .lt-hero-actions { justify-content: flex-end; }
-}
-
 /* ── Note: an Alert reduced to a marginal annotation ──
    antd keeps role="alert" and the icon; only the box goes, so a
    precondition reads as a note rather than the loudest element on the
@@ -429,9 +751,9 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
    pointer-target floor; pad the hit box, not the glyph. */
 .ant-input-password-icon { font-size: 16px; padding: 4px; }
 .ant-dropdown-menu-item.ant-dropdown-menu-item-selected { color: var(--lt-madder) !important; }
-/* Below ~390px of column the message wraps and the end-aligned action lands
+/* On the narrowest columns the message wraps and the end-aligned action lands
    beside a half-empty last line. Give it its own line instead. */
-@container (max-width: 390px) {
+@container (max-width: 310px) {
   .lt-note.ant-alert .ant-alert-actions {
     flex: 1 0 100%;
     margin-inline-start: 0;
@@ -439,12 +761,6 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
   }
   .lt-note.ant-alert .ant-alert-actions .ant-btn { padding-inline: 0; }
 }
-.lt-send.ant-btn {
-  letter-spacing: .22em;
-  text-indent: .22em;
-  font-weight: 600;
-}
-
 /* Hover-revealed controls (per-speech actions, row delete) must not be
    hover-ONLY: touch devices never fire :hover, and keyboard users need the
    row focused to reach them. Tailwind covers hover/focus-within; coarse
@@ -525,13 +841,6 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
 /* C4: antd stacks .ant-form-item-extra ~2px under the control, so the helper
    reads as a second line inside the box. Give it 6px of clear air. */
 .ant-form-item .ant-form-item-extra { margin-top: 6px; }
-
-/* antd's runtime CSS-in-JS is UNLAYERED, so it outranks Tailwind's
-   `@layer utilities` regardless of source order — `hidden sm:inline-flex` on
-   an antd component silently does nothing. Use this instead of Tailwind
-   display utilities on any antd element. */
-.lt-sm-up { display: none !important; }
-@media (min-width: 640px) { .lt-sm-up { display: inline-flex !important; } }
 
 /* The marginal speaker label costs 140px. Below ~560px of COLUMN the text
    beside it is too narrow to set type in, so the label goes inline.

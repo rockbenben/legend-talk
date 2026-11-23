@@ -23,41 +23,32 @@ export function ChatInput({ onSend, disabled, placeholder }: ChatInputProps) {
   };
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        gap: 12,
-        alignItems: 'flex-end',
-        padding: '10px 0 16px',
-      }}
-    >
-      <div className="lt-ledger" style={{ flex: 1, minWidth: 0 }}>
-        <Input.TextArea
-          variant="borderless"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onPressEnter={(e) => {
-            if (!e.shiftKey) {
-              e.preventDefault();
-              handleSubmit();
-            }
-          }}
-          placeholder={placeholder ?? t('chat.inputPlaceholder')}
-          disabled={disabled}
-          autoSize={{ minRows: 1, maxRows: 6 }}
-          style={{ paddingInlineStart: 0 }}
-        />
-      </div>
+    <form className="lt-chat-composer" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
+      <Input.TextArea
+        variant="borderless"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onPressEnter={(e) => {
+          if (!e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            handleSubmit();
+          }
+        }}
+        aria-label={placeholder ?? t('chat.inputPlaceholder')}
+        placeholder={placeholder ?? t('chat.inputPlaceholder')}
+        disabled={disabled}
+        autoSize={{ minRows: 1, maxRows: 6 }}
+      />
       <Button
-        className="lt-send"
+        className="lt-main-action"
         type="primary"
+        htmlType="submit"
         size="large"
-        onClick={handleSubmit}
         disabled={disabled || !value.trim()}
         icon={<SendOutlined className="rtl:-scale-x-100" />}
       >
         {t('chat.send')}
       </Button>
-    </div>
+    </form>
   );
 }

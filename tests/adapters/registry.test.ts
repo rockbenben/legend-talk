@@ -72,10 +72,11 @@ describe('adapter registry', () => {
     expect(getAdapter('nonexistent')).toBeUndefined();
   });
 
-  it('每个 adapter 都有模型清单，除了模型由用户那侧决定的两个', () => {
-    // llm（自定义端点）与 litellm（自建网关）能跑哪些模型取决于用户自己接了
-    // 什么，任何预置清单都是猜的 —— 空清单是正确状态，不是漏填。
-    const userSupplied = new Set(['llm', 'litellm']);
+  it('每个 adapter 都有模型清单，除了模型由用户那侧决定的那个', () => {
+    // llm（Custom：自建网关 / 本地推理）能跑哪些模型取决于用户自己接了什么，
+    // 任何预置清单都是猜的 —— 空清单是正确状态，不是漏填。（litellm 曾单列，
+    // 现已并进 Custom，不再是 adapter。）
+    const userSupplied = new Set(['llm']);
     for (const adapter of getAllAdapters()) {
       if (userSupplied.has(adapter.id)) {
         expect(adapter.models.length, `${adapter.id} 的清单应为空`).toBe(0);
@@ -260,13 +261,13 @@ describe('adapter.defaultModel（目录开箱默认）', () => {
     }
   });
   it('the defaults users actually land on are the curated tier, not the first row', () => {
-    // 首行≠默认的家是有意为之：claude 首行 opus、tokenhub 首行 preview。
+    // 首行≠默认的家是有意为之：claude 首行 opus、tokenhub 首行 preview、moonshot 首行 pro。
     // 取几个已知错位点，防止哪天有人"顺手"把 models[0] 当默认回去。
     const probe = (id: string) => getAllAdapters().find((a) => a.id === id);
     expect(probe('claude')?.defaultModel).toBe('claude-sonnet-5-5');
     expect(probe('claude')?.models[0]?.id).toBe('claude-opus-5-5');
     expect(probe('tokenhub')?.defaultModel).toBe('hy3');
-    expect(probe('moonshot')?.defaultModel).toBe('kimi-k2.6');
-    expect(probe('atlascloud')?.defaultModel).toBe('deepseek-ai/deepseek-v4.1-flash');
+    expect(probe('moonshot')?.defaultModel).toBe('kimi-k3');
+    expect(probe('moonshot')?.models[0]?.id).toBe('kimi-k3.1-pro');
   });
 });

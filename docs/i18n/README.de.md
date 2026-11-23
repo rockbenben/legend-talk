@@ -57,7 +57,7 @@ Legend Talk versammelt 2–10 historische oder zeitgenössische Denker zu einer 
 - **Diskussion starten**, um zu beginnen
 - **Aufstellungslink kopieren**, um die genaue Aufstellung als URL zu teilen
 
-Oder klicken Sie auf **🎲 Zufällig** (oben rechts), um sofort mit 5 zufälligen Denkern zu starten.
+Oder klicken Sie auf **🎲 Zufällig**, um sofort mit 5 zufälligen Denkern zu starten.
 
 **Empfohlene Vorlagen** — 6 kuratierte Aufstellungen, deren Perspektiven wirklich aufeinanderprallen (z. B. _KI & Technik_: Karpathy vs. Ilya vs. Feynman vs. Taleb vs. Paul Graham). Ein Klick zum Start, jede mit 3 vorgeschlagenen Themen.
 
@@ -121,11 +121,11 @@ Die Schaltflächen **Aufstellungslink kopieren** (Teilnehmerleiste) und **Katego
 
 ## Unterstützte APIs
 
-25 Anbieter von Haus aus — international, chinesisch und Aggregatoren:
+24 Anbieter von Haus aus — international, chinesisch und Aggregatoren:
 
 - **International** — OpenAI · Anthropic · Google Gemini · xAI Grok · Mistral · Cohere
 - **China** — DeepSeek · Qwen · Moonshot Kimi · Doubao · Xiaomi MiMo · Zhipu GLM · MiniMax · StepFun · Baidu Qianfan · Tencent TokenHub · Volcengine Coding Plan · Alibaba Bailian Token Plan
-- **Aggregatoren & Hosting** — OpenRouter · OpenCode Zen · Groq · Cerebras · SiliconFlow · AtlasCloud · NVIDIA NIM
+- **Aggregatoren & Hosting** — OpenRouter · OpenCode Console · Groq · Cerebras · SiliconFlow · NVIDIA NIM
 
 Die aktuelle Modellliste jedes Anbieters steht in den Einstellungen — Modell-IDs ändern sich zu schnell, um sie hier zu spiegeln.
 
@@ -137,7 +137,7 @@ Alle Anbieter akzeptieren eigene Modell-IDs. **Ein Modell lokal betreiben**: Die
 
 Manche Anbieter senden keine CORS-Header, ein Browser erreicht sie also nicht direkt. Der Proxy ist ein Schalter pro Anbieter in den Einstellungen; standardmäßig wird ein öffentlicher (`https://cors.api2026.workers.dev`) verwendet.
 
-**Für die Anbieter, die ihn brauchen, ist er bereits an** – OpenCode Zen, Tencent TokenHub, NVIDIA NIM und die beiden Abonnement-Einträge (Coding Plan / Token Plan) –, denn ohne ihn funktionieren sie schlicht nicht. Alles andere verbindet sich standardmäßig direkt.
+**Für die Anbieter, die ihn brauchen, ist er bereits an** – OpenCode Console, Tencent TokenHub, NVIDIA NIM und die beiden Abonnement-Einträge (Coding Plan / Token Plan) –, denn ohne ihn funktionieren sie schlicht nicht. Alles andere verbindet sich standardmäßig direkt.
 
 > **Wissenswert, ob du ihn eingeschaltet hast oder ihn eingeschaltet vorgefunden hast.** Alles andere hier ist local-first; eine Anfrage über den Proxy ist es nicht. Dein API-Schlüssel und der vollständige Prompt laufen auf dem Weg zum Anbieter durch diesen Proxy. Entscheidend ist, was der Proxy damit macht, also konkret: Er leitet weiter und sonst nichts – der ganze Anfrageweg ist ein einziges durchreichendes `fetch`, ohne Logging und ohne jede Speicherung ([lies es selbst](../../scripts/cors-proxy-worker.js), es ist kurz). Außerdem leitet er nur an Hosts weiter, die in dieser Datei deklariert sind – kein offener Proxy, den jemand auf beliebige Ziele richten könnte.
 >

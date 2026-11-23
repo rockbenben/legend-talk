@@ -1,4 +1,5 @@
 import { GeminiAdapter } from '../../src/adapters/gemini';
+import { findProvider } from '../../src/adapters/providerCatalog.generated';
 import type { ThinkingLevel } from '../../src/types';
 
 const adapter = new GeminiAdapter();
@@ -85,7 +86,11 @@ describe('GeminiAdapter', () => {
   it('模型清单与链接取自目录，不再手抄', async () => {
     expect(adapter.models.length).toBeGreaterThan(0);
     expect(adapter.models.some((m) => m.id === 'gemini-3.8-flash')).toBe(true);
-    expect(adapter.docsUrl).toContain('ai.google.dev');
+    // docs 链接随上游目录走：2026-11-11 Google 文档从 ai.google.dev 迁到
+    // aistudio.google.com，写死域名会让这条「不再手抄」的测试自己先挂掉。
+    // 断言「等于目录里那条」才是这条测试真正要守的不变量。
+    expect(adapter.docsUrl).toBe(findProvider('gemini')?.docs);
+    expect(adapter.docsUrl).toMatch(/^https:\/\//);
     expect(adapter.apiKeyUrl).toContain('aistudio.google.com');
   });
 });

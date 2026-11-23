@@ -29,7 +29,6 @@
 const ALLOWED_HOSTS = new Set([
   // 海外
   "api.anthropic.com",
-  "api.atlascloud.ai",
   "api.cerebras.ai",
   "api.cohere.ai",
   "api.fireworks.ai",

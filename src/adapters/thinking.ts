@@ -7,7 +7,7 @@ import { findProvider } from './providerCatalog.generated';
  *
  * 三路，与上游的门控一致：
  *   · 清单内且有形态 → 用它自己的（同一家可以逐 SKU 不同：Kimi K3 收顶层
- *     reasoning_effort，K2.x 收 thinking:{type}；Claude 的 adaptive 世代用
+ *     reasoning_effort，hy3 收 thinking:{type}；Claude 的 adaptive 世代用
  *     output_config，旧世代用 budget_tokens）
  *   · 清单内但没有形态 → 一个字段都不发（已知不思考，或这家没有已知形态）
  *   · 不在清单里（用户手填）→ 退到 provider 级形态；provider 也没有就不发
@@ -49,7 +49,7 @@ function isRealOff(wire: Record<string, unknown> | undefined): boolean {
  * 这一支是不是【二元】—— 线上三档发出去的 body 完全相同 ⇒ 档位是摆设。
  *
  * 判据直接看目录给的形态：low/medium/high 三槽一样 ⇒ 分不了档（deepseek 把所有档
- * 都发成 high、moonshot 的 k2.6 三档同一个 thinking:{type}）。摆出三档就是骗人：
+ * 都发成 high、mimo 三档同一个 thinking:{type:"enabled"}）。摆出三档就是骗人：
  * 用户拨「低」以为省了 token，实际跑的是同一份（往往是最高的一档）。
  * ⚠ 这条不需要目录另外下发标记 —— 形态本身就说清了。
  */

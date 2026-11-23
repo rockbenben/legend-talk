@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 
 /**
- * The proceedings column. 880 − the 140px marginal label = ~45 CJK characters
+ * The proceedings column. 880 − the 116px marginal label = ~45 CJK characters
  * of measure; at 1200 a speech ran to 55+, past comfortable reading. The note,
  * transcript, action row and composer all sit on this same column — they are
  * one document, not a document plus chrome.

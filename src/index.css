@@ -987,7 +987,7 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
    reads as a second line inside the box. Give it 6px of clear air. */
 .ant-form-item .ant-form-item-extra { margin-top: 6px; }
 
-/* The marginal speaker label costs 140px. Below ~560px of COLUMN the text
+/* The marginal speaker label costs 116px. Below ~560px of COLUMN the text
    beside it is too narrow to set type in, so the label goes inline.
    Measured against the column, not the window: the squeeze is caused by the
    sidebar and the page gutter, so a 1000px window with the sidebar open is

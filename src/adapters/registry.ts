@@ -84,7 +84,7 @@ const PICKED: Record<string, FromCatalogOpts> = {
   claude: { group: 'international' },
   gemini: { group: 'international' },
   qwen: { name: '通义千问（阿里百炼）', group: 'china' },
-  // 形态逐 SKU 不同（k3 收顶层 reasoning_effort，K2.x 收 thinking:{type}）——
+  // 形态逐 SKU 不同（kimi-k3 收顶层 reasoning_effort，hy3 收 thinking:{type}）——
   // 目录按 SKU 给，这里不用管。
   moonshot: { name: 'Moonshot / Kimi', group: 'china' },
   doubao: { name: '豆包（火山方舟）', group: 'china' },
@@ -97,17 +97,18 @@ const PICKED: Record<string, FromCatalogOpts> = {
   grok: { name: 'xAI Grok', group: 'international' },
   cohere: { name: 'Cohere', group: 'international' },
   openrouter: { name: 'OpenRouter', group: 'aggregator' },
-  // 上游 2026-09 把 key 从 opencode 改成 opencodeZen（同一账号下有 Zen 余额按量 /
-  // Go 订阅两条产品线，光写 opencode 读不出是哪条）。这里必须跟着改 —— 否则下面的
+  // 上游 2026-09 把 key 从 opencode 改成 opencodeZen（同一账号下有余额按量 / Go 订阅
+  // 两条产品线，光写 opencode 读不出是哪条）。这里必须跟着改 —— 否则下面的
   // 守卫会直接抛错、整个 settings 面板塌掉。
-  opencodeZen: { name: 'OpenCode Zen', group: 'aggregator' },
+  // 产品名 2026-11 由 Zen 改成 Console，name 跟着改；key 仍是 opencodeZen —— 它是
+  // 存档键，改名要迁 PROVIDER_ID_MIGRATIONS，而旧端点 /zen/ 仍是活别名，没必要跟改。
+  opencodeZen: { name: 'OpenCode Console', group: 'aggregator' },
   // 腾讯把文生文整体迁到了 TokenHub 聚合网关：换了域名也换了模型 id，旧的混元
   // key 打不通新端点，所以 id 也换了（见 PROVIDER_ID_MIGRATIONS）。
   tokenhub: { name: '腾讯 TokenHub', group: 'china' },
   groq: { name: 'Groq', group: 'aggregator' },
   cerebras: { name: 'Cerebras', group: 'aggregator' },
   siliconflow: { name: 'SiliconFlow', group: 'aggregator' },
-  atlascloud: { name: 'AtlasCloud', group: 'aggregator' },
   nvidia: { name: 'NVIDIA NIM', group: 'aggregator' },
   // 订阅套餐端点 —— 上游目录里标了 hidden（默认选择器不显示，官方文档称非 AI
   // 编程工具 / 允许范围之外使用套餐端点可能被判定滥用而封停账号/订阅），本 app

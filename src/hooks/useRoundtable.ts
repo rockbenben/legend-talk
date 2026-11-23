@@ -376,7 +376,7 @@ function buildModeratorMessages(
   if (hasFreshDirective && resolvedTopic) {
     modSuffix += `\n\nThe chair (the user who convened this roundtable) has just updated the focus. The current focus (shown above) reflects their latest direction. Open your synthesis by briefly naming what the chair is redirecting toward and which depth from prior rounds carries forward. Orient your "unexplored angle" and "open question" around this current focus.`;
   }
-  const systemPrompt = buildSystemPrompt(MODERATOR_SYSTEM_PROMPT, lang, modSuffix);
+  const systemPrompt = buildSystemPrompt(MODERATOR_SYSTEM_PROMPT, lang, modSuffix, false);
   const raw: RawMsg[] = [{ role: 'system', content: systemPrompt }];
 
   // Inject topic as the opening user turn (sole source of the chair's voice)

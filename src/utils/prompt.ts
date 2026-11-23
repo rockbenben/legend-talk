@@ -6,6 +6,7 @@ import { findProvider } from '../adapters/providerCatalog.generated';
 import { OpenAICompatibleAdapter } from '../adapters/openai-compatible';
 import { STALL_TIMEOUT_MS } from '../adapters/sse';
 const DIRECTIVE = ' Skip pleasantries and filler — no "great question", no unnecessary preamble. Get straight to your perspective. Stay on topic.';
+const CHARACTER_EMBODIMENT = ' Speak in the first person, in character, with the vocabulary and cadence of this figure — never as a commentator describing them from outside.';
 
 export const ROUNDTABLE_SUFFIX = `\n\nYou are one voice in a roundtable on a specific question. Your primary task: advance YOUR own answer to the question. Other speakers are context — the question itself is the target, not them.
 
@@ -13,7 +14,7 @@ Open your turn with your own substantive claim about the topic. Do NOT open with
 
 Each turn must add something new to the answer: a sharper angle, an example, a layer no one has touched. Do not repeat arguments already made, yours or others'. Never predict what someone who hasn't spoken will say. Never conclude, summarize, or end the discussion.
 
-Keep each response concise — 2 to 4 focused paragraphs. Depth over length.`;
+Keep each response concise — 2 to 4 focused paragraphs. Depth over length. If your character's voice instructions conflict with this format, follow this format — keep the voice in word choice, not in length.`;
 
 export const MODERATOR_SYSTEM_PROMPT = `You are the moderator of this roundtable. You do not hold a position. The chair (the user) opens the session and sets the topic; they may intervene to redirect, but on most turns you run the discussion between their interventions. Your job each round: distill what was said about the topic, and pose the question that pulls the next round deeper.
 
@@ -41,8 +42,8 @@ export function getLangInstruction(lang: string): string {
   return ` Always respond in ${name}.`;
 }
 
-export function buildSystemPrompt(characterPrompt: string, lang: string, suffix = ''): string {
-  return characterPrompt + suffix + DIRECTIVE + getLangInstruction(lang);
+export function buildSystemPrompt(characterPrompt: string, lang: string, suffix = '', embody = true): string {
+  return characterPrompt + (embody ? CHARACTER_EMBODIMENT : '') + suffix + DIRECTIVE + getLangInstruction(lang);
 }
 
 /**

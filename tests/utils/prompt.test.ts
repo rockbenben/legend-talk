@@ -49,26 +49,32 @@ describe('getLangInstruction', () => {
 
 describe('buildSystemPrompt', () => {
   const directive = ' Skip pleasantries and filler — no "great question", no unnecessary preamble. Get straight to your perspective. Stay on topic.';
+  const embodiment = ' Speak in the first person, in character, with the vocabulary and cadence of this figure — never as a commentator describing them from outside.';
 
-  it('concatenates prompt, directive, and lang instruction', () => {
+  it('concatenates prompt, embodiment, directive, and lang instruction', () => {
     const result = buildSystemPrompt('You are Socrates.', 'en');
-    expect(result).toBe('You are Socrates.' + directive + ' Always respond in English.');
+    expect(result).toBe('You are Socrates.' + embodiment + directive + ' Always respond in English.');
   });
 
   it('includes suffix when provided', () => {
     const result = buildSystemPrompt('You are Socrates.', 'en', ROUNDTABLE_SUFFIX);
-    expect(result).toBe('You are Socrates.' + ROUNDTABLE_SUFFIX + directive + ' Always respond in English.');
+    expect(result).toBe('You are Socrates.' + embodiment + ROUNDTABLE_SUFFIX + directive + ' Always respond in English.');
   });
 
   it('uses Chinese instruction when lang is "zh"', () => {
     const result = buildSystemPrompt('You are Socrates.', 'zh');
-    expect(result).toBe('You are Socrates.' + directive + ' Always respond in Simplified Chinese (简体中文).');
+    expect(result).toBe('You are Socrates.' + embodiment + directive + ' Always respond in Simplified Chinese (简体中文).');
   });
 
   it('defaults suffix to empty string', () => {
     const withExplicit = buildSystemPrompt('Prompt.', 'en', '');
     const withDefault = buildSystemPrompt('Prompt.', 'en');
     expect(withExplicit).toBe(withDefault);
+  });
+
+  it('skips embodiment for the moderator', () => {
+    const result = buildSystemPrompt('You are the moderator.', 'en', '', false);
+    expect(result).toBe('You are the moderator.' + directive + ' Always respond in English.');
   });
 });
 

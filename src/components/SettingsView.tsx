@@ -6,7 +6,7 @@ import { Form, Input, Select, AutoComplete, Button, Switch, App, Typography, Spa
 const { CheckableTag } = Tag;
 import { ArrowLeftOutlined, EditOutlined, CloseOutlined, PlusOutlined, ImportOutlined, ExportOutlined, ShareAltOutlined, ApiOutlined, SettingOutlined, UsergroupAddOutlined, DatabaseOutlined } from '@ant-design/icons';
 import { useSettingsStore } from '../stores/settings';
-import { getAllAdapters, getAdapter, PROVIDER_GROUPS, PROVIDER_ID_MIGRATIONS, CUSTOM_ENDPOINTS } from '../adapters/registry';
+import { getAllAdapters, getAdapter, PROVIDER_GROUPS, CUSTOM_ENDPOINTS } from '../adapters/registry';
 import { canDisableThinking, isBinaryThinkingModel, thinkingSelectValue, selectableThinkingLevels } from '../adapters/thinking';
 import { resolveProvider, probeConnection, proxyWouldServe, isProviderConfigured } from '../utils/prompt';
 import { getStorageUsage } from '../utils/storage';
@@ -14,7 +14,7 @@ import { downloadFile } from '../utils/export';
 import { safeHttpUrl } from '../utils/url';
 import { matchesModelQuery } from '../utils/modelSearch';
 import { compressToBase64, decompressFromBase64 } from '../utils/compress';
-import { encrypt, decrypt } from '../utils/crypto';
+import { decodeSettingsSync, encodeSettingsSync, hasPrivateSyncSettings, prepareSettingsImport } from '../utils/settingsSync';
 import { useConversationStore } from '../stores/conversations';
 import { clearAllStorage } from '../utils/persistStorage';
 import { ensureLanguageLoaded } from '../i18n';
@@ -79,93 +79,6 @@ export function SettingsView() {
    */
   const relayInert = !!currentAdapter && !proxyWouldServe(currentAdapter, settings.baseUrlByProvider[settings.defaultProvider], settings.corsProxy);
 
-  /**
-   * 应用一份外来配置。返回【地址被丢弃】的 provider 集合 —— 调用方据此把配套的
-   * 凭据一起丢掉。
-   *
-   * ⚠ 地址与凭据必须【成对处理】。只丢地址、留下 key 的后果是静默的：用户配给
-   * 自建网关的那把 key，下一次请求会原样发到厂商官方端点（一台他没有选择过的
-   * 机器），而界面全程只显示绿色的「导入成功」。corsProxy 同理 —— 地址没了而
-   * corsEnabled 还开着，等于回落到内置的公共中转。
-   */
-  function applyConfig(config: Record<string, unknown>): { droppedUrlProviders: Set<string> } {
-    const droppedUrlProviders = new Set<string>();
-    const s = useSettingsStore.getState();
-    const pickStrings = (obj: unknown, allow?: string[]) =>
-      Object.fromEntries(Object.entries((obj && typeof obj === 'object' ? obj : {}) as Record<string, unknown>)
-        .filter(([, v]) => typeof v === 'string' && (!allow || allow.includes(v)))) as Record<string, string>;
-    // provider id 要走【和存档迁移同一张改名表】，再确认它当真解析得出来。
-    // 分享链接是第三方输入，而且往往是别人在【旧版本】上生成的：那时候的 id
-    // （anthropic / xai / hunyuan / custom / litellm）今天已经改名，直接写进去
-    // 就是把设置面板整块打塌 —— currentAdapter 为 undefined，key 输入框、模型
-    // 下拉、地址框、文档链接全都不渲染，resolveProvider 也返回 null。存档迁移
-    // 救不了这一种：版本号已经是最新的，migrate 根本不会跑。
-    // 解析不出就【整条丢弃】，保留用户当前选的那家，而不是退回某个默认值。
-    if (typeof config.defaultProvider === 'string') {
-      const id = PROVIDER_ID_MIGRATIONS[config.defaultProvider] ?? config.defaultProvider;
-      if (getAdapter(id)) s.setDefaultProvider(id);
-    }
-    if (typeof config.defaultModel === 'string') s.setDefaultModel(config.defaultModel);
-    // Merge per-provider memory AFTER the provider/model switch above: setDefaultProvider
-    // snapshots the outgoing provider's active model into modelByProvider, so merging
-    // first would let that snapshot clobber the just-imported value for the pre-import
-    // active provider. Merging last lets imported memory win. Active model/thinking for
-    // the incoming provider are set explicitly above, so they take precedence regardless.
-    s.mergeProviderMemory(
-      pickStrings(config.modelByProvider),
-      pickStrings(config.thinkingByProvider, ['off', 'low', 'medium', 'high']) as Record<string, 'off' | 'low' | 'medium' | 'high'>,
-    );
-    if (typeof config.language === 'string') { const lng = config.language; s.setLanguage(lng); ensureLanguageLoaded(lng).then(() => i18n.changeLanguage(lng)); }
-    if (config.theme === 'light' || config.theme === 'dark') s.setTheme(config.theme);
-    if (['off', 'low', 'medium', 'high'].includes(config.thinkingLevel as string)) s.setThinkingLevel(config.thinkingLevel as 'off' | 'low' | 'medium' | 'high');
-    if (typeof config.roundtableRounds === 'number' && config.roundtableRounds >= 1 && config.roundtableRounds <= 10) s.setRoundtableRounds(config.roundtableRounds);
-    // 地址类字段一律过 safeUrl；不合格的【整条丢弃】而不是退回默认值 —— 退回
-    // 默认会让用户以为导入成功了。
-    // 地址不合格就连「走中转」这个开关一起关掉：空 corsProxy 的语义正是
-    // 「用内置的公共中转」，只丢地址会把用户的 key 悄悄改道到那台公共机器上。
-    const corsProxy = safeHttpUrl(config.corsProxy);
-    const corsProxyDropped = config.corsProxy !== undefined && !corsProxy;
-    if (corsProxy) s.setCorsProxy(corsProxy);
-    const customBaseUrl = safeHttpUrl(config.customBaseUrl);
-    if (customBaseUrl) s.setCustomBaseUrl(customBaseUrl);
-    Object.entries((config.baseUrlByProvider ?? {}) as Record<string, unknown>).forEach(([k, v]) => {
-      const url = safeHttpUrl(v);
-      if (url) s.setProviderBaseUrl(k, url);
-      else droppedUrlProviders.add(k); // 地址没进来 → 这家的 key 也别进来
-    });
-    const shareCardEndpoint = safeHttpUrl(config.shareCardEndpoint);
-    if (shareCardEndpoint) s.setShareCardEndpoint(shareCardEndpoint);
-    if (config.corsEnabled && typeof config.corsEnabled === 'object' && !corsProxyDropped) {
-      Object.entries(config.corsEnabled as Record<string, boolean>).forEach(([k, v]) => { if (typeof v === 'boolean') s.setCorsEnabled(k, v); });
-    }
-    if (Array.isArray(config.customCharacters)) {
-      for (const c of config.customCharacters as CustomCharacter[]) {
-        // Null/undefined element guard first — a shared config link is third-party
-        // input; without `!c` the malformed-entry skip below throws on `null.id`,
-        // aborting applyConfig mid-way (settings half-applied, modal stuck). Matches
-        // the `!!c` guard in conversations.ts importConversations.
-        if (!c || !c.id || !c.displayName || !c.systemPrompt) continue;
-        const domain = Array.isArray(c.domain) && c.domain.length > 0 ? c.domain : ['custom'];
-        s.saveCustomCharacter({ ...c, domain });
-        // Inject into the runtime registry + i18n now — without this, imported
-        // characters stay invisible (and their names unresolvable) until reload.
-        const existing = presetCharacters.find((p) => p.id === c.id);
-        if (existing) {
-          Object.assign(existing, { avatar: c.avatar, color: c.color, systemPrompt: c.systemPrompt });
-        } else {
-          presetCharacters.push({ id: c.id, domain, avatar: c.avatar || '👤', color: c.color || 'blue', systemPrompt: c.systemPrompt });
-        }
-        for (const lng of Object.keys(i18n.store.data)) {
-          i18n.addResourceBundle(lng, 'translation', {
-            characters: { [c.id]: { name: c.displayName, era: c.era || i18n.t('common.unknown', { lng }), questions: [] } },
-          }, true, true);
-        }
-      }
-      clearNameCache();
-    }
-    return { droppedUrlProviders };
-  }
-
   const importedRef = useRef(false);
   useEffect(() => {
     const configParam = searchParams.get('config');
@@ -175,49 +88,46 @@ export function SettingsView() {
     (async () => {
       try {
         const parsed = JSON.parse(await decompressFromBase64(configParam));
-        const { _encrypted, ...config } = parsed;
+        const password = parsed?._encrypted !== undefined || parsed?._protected !== undefined
+          ? window.prompt(t('chat.enterDecryptPassword'))
+          : '';
+        if (password === null) return;
+        const { config, keys } = await decodeSettingsSync(parsed, password);
+        const previous = useSettingsStore.getState();
+        const { next, importedCharacters, routes } = prepareSettingsImport(config, keys, previous);
         const summary = [
-          config.defaultProvider && `Provider: ${config.defaultProvider}`,
-          config.defaultModel && `Model: ${config.defaultModel}`,
-          config.language && `Language: ${config.language}`,
-          config.theme && `Theme: ${config.theme}`,
-          _encrypted && 'API Keys (encrypted)',
-          config.customCharacters?.length && `${config.customCharacters.length} custom characters`,
-          // 地址必须显示出来：它们决定 API key 发到哪台机器，是这份配置里唯一
-          // 能悄悄造成伤害的部分。applyConfig 已把它们收窄到 http(s)，但「合法的
-          // http 地址」和「你愿意把 key 发过去的地址」是两回事，只有用户能判断。
-          config.corsProxy && `CORS proxy: ${config.corsProxy}`,
-          config.customBaseUrl && `Custom base URL: ${config.customBaseUrl}`,
-          ...Object.entries((config.baseUrlByProvider ?? {}) as Record<string, unknown>).map(
-            ([k, v]) => `Base URL (${k}): ${v}`,
-          ),
-          // 分享卡片端点收到的是【整份对话记录】（generateShareCard POST 的是
-          // {title, messages}）。它同样是「合法的 http 地址」≠「你愿意把内容发
-          // 过去的地址」，漏掉它，一条分享链接就能把导出悄悄改道到别人的收集端，
-          // 而用户点 OK 的那个弹窗从头到尾没提过它。
-          config.shareCardEndpoint && `Share card endpoint: ${config.shareCardEndpoint}`,
+          next.defaultProvider,
+          next.defaultModel,
+          ...routes.map(({ id, endpoint, proxy, usesExistingKey }) => {
+            const relay = proxy ? ` → ${proxy}` : '';
+            return `${id}: ${endpoint ?? ''}${relay}${usesExistingKey ? ' (existing API key)' : ''}`;
+          }),
+          next.corsProxy !== previous.corsProxy && `CORS proxy: ${next.corsProxy || '(default)'}`,
+          next.customBaseUrl !== previous.customBaseUrl && `Custom base URL: ${next.customBaseUrl || '—'}`,
+          next.shareCardEndpoint !== previous.shareCardEndpoint && `Share card endpoint: ${next.shareCardEndpoint || '—'}`,
+          importedCharacters.length > 0 && `${importedCharacters.length} custom characters`,
         ].filter(Boolean).join('\n');
         modal.confirm({
           title: t('chat.settingsImported'),
           content: <pre style={{ fontSize: 13, whiteSpace: 'pre-wrap', margin: 0 }}>{summary}</pre>,
-          onOk: async () => {
-            const { droppedUrlProviders } = applyConfig(config);
-            if (_encrypted) {
-              const password = window.prompt(t('chat.enterDecryptPassword'));
-              if (password) {
-                try {
-                  const keys = JSON.parse(await decrypt(_encrypted, password));
-                  // ⚠ 地址被丢掉的那几家，key 也不要 —— 见 applyConfig 的说明。
-                  Object.entries(keys).forEach(([k, v]) => {
-                    if (droppedUrlProviders.has(k)) return;
-                    useSettingsStore.getState().setApiKey(k, v as string);
-                  });
-                } catch {
-                  message.error(t('chat.importError'));
-                  return;
-                }
+          onOk: () => {
+            if (useSettingsStore.getState() !== previous) {
+              message.error(t('chat.importError'));
+              return;
+            }
+            for (const character of importedCharacters) {
+              const existing = presetCharacters.find(p => p.id === character.id);
+              if (existing) Object.assign(existing, character);
+              else presetCharacters.push(character);
+              for (const lng of Object.keys(i18n.store.data)) {
+                i18n.addResourceBundle(lng, 'translation', {
+                  characters: { [character.id]: { name: character.displayName, era: character.era || i18n.t('common.unknown', { lng }), questions: [] } },
+                }, true, true);
               }
             }
+            if (importedCharacters.length) clearNameCache();
+            useSettingsStore.setState(next);
+            if (previous.language !== next.language) ensureLanguageLoaded(next.language).then(() => i18n.changeLanguage(next.language));
             message.success(t('chat.settingsImported'));
             navigate(lp('/chat'));
           },
@@ -229,38 +139,10 @@ export function SettingsView() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleShareSettings = async () => {
-    const config: Record<string, unknown> = {
-      defaultProvider: settings.defaultProvider,
-      defaultModel: settings.defaultModel,
-      language: settings.language,
-      theme: settings.theme,
-      thinkingLevel: settings.thinkingLevel,
-      modelByProvider: settings.modelByProvider,
-      thinkingByProvider: settings.thinkingByProvider,
-      roundtableRounds: settings.roundtableRounds,
-      corsProxy: settings.corsProxy,
-      customBaseUrl: settings.customBaseUrl,
-      baseUrlByProvider: settings.baseUrlByProvider,
-      shareCardEndpoint: settings.shareCardEndpoint,
-      corsEnabled: settings.corsEnabled,
-      customCharacters: settings.customCharacters,
-    };
-
-    const hasKeys = Object.values(settings.apiKeys).some((k) => k && k.trim());
-    if (hasKeys) {
-      const password = window.prompt(t('chat.enterEncryptPassword'));
-      if (password === null) return;
-      if (password) {
-        try {
-          config._encrypted = await encrypt(JSON.stringify(settings.apiKeys), password);
-        } catch {
-          message.error(t('chat.exportError'));
-          return;
-        }
-      }
-    }
-
+    const password = hasPrivateSyncSettings(settings) ? window.prompt(t('chat.enterEncryptPassword')) : '';
+    if (password === null) return;
     try {
+      const config = await encodeSettingsSync(settings, password);
       const base64 = await compressToBase64(JSON.stringify(config));
       const url = `${window.location.origin}${window.location.pathname}#${lp('/settings')}?config=${base64}`;
       await navigator.clipboard.writeText(url);
@@ -706,6 +588,7 @@ export function SettingsView() {
             modal.confirm({
               title: t('common.confirm'),
               onOk: async () => {
+                useConversationStore.setState({ conversations: [] });
                 await clearAllStorage();
                 window.location.reload();
               },

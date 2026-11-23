@@ -52,10 +52,19 @@ export function SharedView() {
 
   useEffect(() => {
     if (!data) return;
+    setShared(null);
+    setError('');
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const reject = () => {
+      if (!controller.signal.aborted) setError(t('common.error', { message: '' }));
+    };
 
     // Successful JSON.parse doesn't guarantee a well-formed payload (old or
     // tampered links). Validate the shape so render-time .map()/children can't throw.
-    const accept = (json: string) => setShared(parseSharedPayload(json));
+    const accept = (json: string) => {
+      if (!controller.signal.aborted) setShared(parseSharedPayload(json));
+    };
 
     if (data.startsWith('s:')) {
       const parts = data.slice(2).split(':');
@@ -64,17 +73,18 @@ export function SharedView() {
       // Old links may carry a trailing-slash proxy in the tag — "proxy.com//s/id" 400s.
       proxy = proxy.replace(/\/+$/, '');
       const id = parts.length >= 2 ? parts[1] : parts[0];
-      fetch(`${proxy}/s/${id}`)
+      fetch(`${proxy}/s/${id}`, { signal: controller.signal })
         .then((res) => { if (!res.ok) throw new Error('Not found'); return res.text(); })
         .then((base64) => decompressFromBase64(base64))
         .then(accept)
-        .catch(() => setError(t('common.error', { message: '' })));
-      return;
+        .catch(reject);
+      return cancel;
     }
 
     decompressFromBase64(data)
       .then(accept)
-      .catch(() => setError(t('common.error', { message: '' })));
+      .catch(reject);
+    return cancel;
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) {

@@ -1,3 +1,4 @@
+import { beginConversationTask, endConversationTask } from '../utils/conversationTasks';
 import { useLangPath } from '../hooks/useLangPath';
 import { currentLang } from '../utils/lang';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -133,10 +134,18 @@ export function ChatView({ conversationId }: ChatViewProps) {
     setSummonError(null);
     setPendingTopic(null);
     summonRef.current = false;
-    summonAbortRef.current?.abort();
     setIsSummoning(false);
-    summarizeAbortRef.current?.abort();
     setIsSummarizing(false);
+    return () => {
+      for (const ref of [summonAbortRef, summarizeAbortRef]) {
+        const controller = ref.current;
+        if (controller) {
+          controller.abort();
+          endConversationTask(conversationId, controller);
+          ref.current = null;
+        }
+      }
+    };
   }, [conversationId]);
 
   // ── Stick to bottom ────────────────────────────────────────────────────
@@ -299,8 +308,8 @@ export function ChatView({ conversationId }: ChatViewProps) {
     const provider = resolveProvider();
     if (!provider) { setSummonError(null); return; }
 
-    summonAbortRef.current?.abort();
-    const controller = new AbortController();
+    const controller = beginConversationTask(conversationId);
+    if (!controller) return;
     summonAbortRef.current = controller;
 
     setIsSummoning(true);
@@ -316,9 +325,11 @@ export function ChatView({ conversationId }: ChatViewProps) {
     }));
     suggestCharacters(topic, provider, allChars, controller.signal)
       .then((res) => {
+        if (controller.signal.aborted) return;
         if (res.ids.length >= 2) {
           useConversationStore.getState().updateCharacters(conversationId, res.ids);
           setPendingTopic(null);
+          endConversationTask(conversationId, controller);
           roundtable.sendMessage(conversationId, topic, rounds);
         } else if (res.reason === 'no-list') {
           // The model replied, but not with a list we can read. Show what it
@@ -335,10 +346,11 @@ export function ChatView({ conversationId }: ChatViewProps) {
         }
       })
       .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
         setSummonError(err instanceof Error ? err.message : t('common.error', { message: '' }));
       })
       .finally(() => {
+        endConversationTask(conversationId, controller);
         if (summonAbortRef.current === controller) {
           setIsSummoning(false);
           summonAbortRef.current = null;
@@ -443,7 +455,8 @@ export function ChatView({ conversationId }: ChatViewProps) {
         const name = char ? t(`characters.${char.id}.name`) : msg.characterId || 'Unknown';
         return `[${name}]: ${msg.content}`;
       }).join('\n\n');
-    const controller = new AbortController();
+    const controller = beginConversationTask(conversationId);
+    if (!controller) return;
     summarizeAbortRef.current = controller;
     setIsSummarizing(true);
     try {
@@ -452,10 +465,13 @@ export function ChatView({ conversationId }: ChatViewProps) {
         { role: 'user', content: transcript },
       ], provider, controller.signal);
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (!controller.signal.aborted) message.error(err instanceof Error ? err.message : t('common.somethingWrong'));
     } finally {
-      summarizeAbortRef.current = null;
-      setIsSummarizing(false);
+      endConversationTask(conversationId, controller);
+      if (summarizeAbortRef.current === controller) {
+        summarizeAbortRef.current = null;
+        setIsSummarizing(false);
+      }
     }
   };
 
@@ -480,7 +496,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
         const cacheKey = 'legend-talk-short-links';
         let cache: Record<string, string> = {};
         try { cache = JSON.parse(localStorage.getItem(cacheKey) || '{}'); } catch { /* ok */ }
-        const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(base64));
+        const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([corsProxy, base64])));
         const hashKey = Array.from(new Uint8Array(hashBuf)).slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
         const proxyTag = btoa(corsProxy).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         if (cache[hashKey]) {
@@ -936,7 +952,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
             // 匹配的是 sse.ts 自己拼的串；改那句文案要连这里一起改（sse.test.ts 会红）。
             const isStalled = /^Stream stalled/.test(error);
             const isThinkingError = !isNetwork && s.thinkingLevel !== 'off' && /\b(reasoning_effort|enable_thinking|thinking)\b/i.test(error);
-            const retryLast = () => { const lastUserMsg = [...conversation.messages].reverse().find((m) => m.role === 'user'); if (lastUserMsg) handleRetryFrom(lastUserMsg.id); };
+            const { canRetry, retryFailed: retryLast } = isMulti ? roundtable : singleChat;
             if (isStalled) return (
               <Alert
                 type="warning"
@@ -947,9 +963,9 @@ export function ChatView({ conversationId }: ChatViewProps) {
                 action={
                   <Space>
                     {s.thinkingLevel !== 'off' && (
-                      <Button size="small" type="primary" onClick={() => { useSettingsStore.getState().setThinkingLevel('off'); retryLast(); }}>{t('chat.disableThinking')}</Button>
+                      <Button size="small" type="primary" disabled={!canRetry} onClick={() => { useSettingsStore.getState().setThinkingLevel('off'); retryLast(); }}>{t('chat.disableThinking')}</Button>
                     )}
-                    <Button size="small" onClick={retryLast}>{t('chat.retry')}</Button>
+                    <Button size="small" disabled={!canRetry} onClick={retryLast}>{t('chat.retry')}</Button>
                   </Space>
                 }
               />
@@ -965,7 +981,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
                 description={<span style={{ fontSize: 12, color: 'var(--lt-ink-soft)', wordBreak: 'break-word' }}>{error}</span>}
                 action={
                   <Space>
-                    <Button size="small" type="primary" onClick={() => { useSettingsStore.getState().setCorsEnabled(s.defaultProvider, true); retryLast(); }}>{t('chat.useCorsProxy')}</Button>
+                    <Button size="small" type="primary" disabled={!canRetry} onClick={() => { useSettingsStore.getState().setCorsEnabled(s.defaultProvider, true); retryLast(); }}>{t('chat.useCorsProxy')}</Button>
                     <Button size="small" type="link" onClick={() => navigate(lp('/settings'))}>{t('chat.goSettings')}</Button>
                   </Space>
                 }
@@ -980,7 +996,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
                 description={<span style={{ fontSize: 12, color: 'var(--lt-ink-soft)', wordBreak: 'break-word' }}>{error}</span>}
                 action={
                   <Space>
-                    <Button size="small" type="primary" onClick={retryLast}>{t('chat.retry')}</Button>
+                    <Button size="small" type="primary" disabled={!canRetry} onClick={retryLast}>{t('chat.retry')}</Button>
                     {/* 中转帮不上忙的时候，解药在设置里（自定义地址 / 服务商 / key），
                         没有这一条用户就只剩一个「重试」，对着同一个死路重试。 */}
                     {!relayCanServe && (
@@ -998,7 +1014,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
                 title={t('chat.thinkingUnsupported')}
                 action={
                   <Space>
-                    <Button size="small" type="primary" onClick={() => { useSettingsStore.getState().setThinkingLevel('off'); retryLast(); }}>{t('chat.disableThinking')}</Button>
+                    <Button size="small" type="primary" disabled={!canRetry} onClick={() => { useSettingsStore.getState().setThinkingLevel('off'); retryLast(); }}>{t('chat.disableThinking')}</Button>
                     <Button size="small" type="link" onClick={() => navigate(lp('/settings'))}>{t('chat.goSettings')}</Button>
                   </Space>
                 }
@@ -1012,7 +1028,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
                 title={t('common.error', { message: error })}
                 action={
                   <Space>
-                    <Button size="small" onClick={retryLast}>{t('chat.retry')}</Button>
+                    <Button size="small" disabled={!canRetry} onClick={retryLast}>{t('chat.retry')}</Button>
                     <Button size="small" type="link" onClick={() => navigate(lp('/settings'))}>{t('chat.goSettings')}</Button>
                   </Space>
                 }

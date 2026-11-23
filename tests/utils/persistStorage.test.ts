@@ -1,4 +1,14 @@
-import { persistStorage } from '../../src/utils/persistStorage';
+import { clearAllStorage, persistStorage } from '../../src/utils/persistStorage';
+
+it('clear data removes application keys while preserving a sibling application', async () => {
+  localStorage.setItem('legend-talk-conversations', 'demo');
+  localStorage.setItem('settings-showCodingPlans', '1');
+  localStorage.setItem('sibling-app', 'keep');
+  await clearAllStorage();
+  expect(localStorage.getItem('legend-talk-conversations')).toBeNull();
+  expect(localStorage.getItem('settings-showCodingPlans')).toBeNull();
+  expect(localStorage.getItem('sibling-app')).toBe('keep');
+});
 
 describe('persistStorage', () => {
   afterEach(() => {

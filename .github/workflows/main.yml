@@ -29,7 +29,11 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm i
+        run: npm ci
+      - name: Test
+        run: npm test -- --maxWorkers=2 --testTimeout=15000
+      - name: Audit translations
+        run: node scripts/i18n-audit.mjs
       - name: Build website
         run: npm run build
 

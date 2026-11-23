@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, createJSONStorage, type PersistStorage } from 'zustand/middleware';
 import { persistStorage } from '../utils/persistStorage';
 import { nanoid } from 'nanoid';
 import type { Conversation, Message } from '../types';
@@ -14,7 +14,7 @@ interface ConversationState {
     characterId: string | undefined,
     focusSnapshot?: string,
   ) => string;
-  updateMessageContent: (conversationId: string, messageId: string, content: string) => void;
+  updateMessageContent: (conversationId: string, messageId: string, content: string, deferPersistence?: boolean) => void;
   deleteConversation: (id: string) => void;
   getConversation: (id: string) => Conversation | undefined;
   renameConversation: (id: string, title: string) => void;
@@ -23,7 +23,69 @@ interface ConversationState {
   removeMessagesAfter: (conversationId: string, messageId: string) => void;
   removeMessagesByCharacterId: (conversationId: string, characterId: string) => void;
   branchConversation: (conversationId: string, fromMessageId: string) => string;
-  importConversations: (conversations: Conversation[]) => number;
+  importConversations: (conversations: unknown[]) => number;
+}
+
+const jsonStorage = createJSONStorage<ConversationState>(() => persistStorage)!;
+let deferWrite = false;
+let pending: (() => void) | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function cancelPendingWrite() {
+  clearTimeout(timer);
+  timer = undefined;
+  pending = undefined;
+}
+
+export function flushConversationStorage() {
+  const write = pending;
+  cancelPendingWrite();
+  write?.();
+}
+
+window.addEventListener('pagehide', flushConversationStorage);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushConversationStorage();
+});
+
+const conversationStorage: PersistStorage<ConversationState> = {
+  getItem: jsonStorage.getItem,
+  setItem(name, value) {
+    if (!deferWrite) {
+      cancelPendingWrite();
+      return jsonStorage.setItem(name, value);
+    }
+    pending = () => { void jsonStorage.setItem(name, value); };
+    timer ??= setTimeout(flushConversationStorage, 400);
+  },
+  removeItem(name) {
+    cancelPendingWrite();
+    return jsonStorage.removeItem(name);
+  },
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isMessage(value: unknown): value is Message {
+  return isRecord(value) && typeof value.id === 'string' &&
+    (value.role === 'user' || value.role === 'character') &&
+    typeof value.content === 'string' && Number.isFinite(value.timestamp) &&
+    (value.characterId === undefined || typeof value.characterId === 'string') &&
+    (value.focusSnapshot === undefined || typeof value.focusSnapshot === 'string');
+}
+
+function isConversation(value: unknown): value is Conversation {
+  return isRecord(value) && typeof value.id === 'string' && value.id.length > 0 &&
+    (value.type === 'single' || value.type === 'roundtable') &&
+    Array.isArray(value.characters) && value.characters.every(id => typeof id === 'string') &&
+    Array.isArray(value.messages) && value.messages.every(isMessage) &&
+    new Set(value.messages.map(m => m.id)).size === value.messages.length &&
+    Number.isFinite(value.createdAt) && Number.isFinite(value.updatedAt) &&
+    (value.title === undefined || typeof value.title === 'string') &&
+    (value.defaultTitle === undefined || typeof value.defaultTitle === 'string') &&
+    (value.templateId === undefined || typeof value.templateId === 'string');
 }
 
 export const useConversationStore = create<ConversationState>()(
@@ -77,18 +139,26 @@ export const useConversationStore = create<ConversationState>()(
         return msgId;
       },
 
-      updateMessageContent: (conversationId, messageId, content) => {
-        set((s) => ({
-          conversations: s.conversations.map((c) =>
-            c.id === conversationId
-              ? {
-                  ...c,
-                  messages: c.messages.map((m) => (m.id === messageId ? { ...m, content } : m)),
-                  updatedAt: Date.now(),
-                }
-              : c,
-          ),
-        }));
+      updateMessageContent: (conversationId, messageId, content, deferPersistence = false) => {
+        const conv = get().getConversation(conversationId);
+        if (!conv?.messages.some(m => m.id === messageId && m.content !== content)) return;
+        const wasDeferred = deferWrite;
+        deferWrite = deferPersistence;
+        try {
+          set((s) => ({
+            conversations: s.conversations.map((c) =>
+              c.id === conversationId
+                ? {
+                    ...c,
+                    messages: c.messages.map((m) => (m.id === messageId ? { ...m, content } : m)),
+                    updatedAt: Date.now(),
+                  }
+                : c,
+            ),
+          }));
+        } finally {
+          deferWrite = wasDeferred;
+        }
       },
 
       deleteConversation: (id) => {
@@ -184,21 +254,18 @@ export const useConversationStore = create<ConversationState>()(
       importConversations: (imported) => {
         const existing = get().conversations;
         const existingIds = new Set(existing.map((c) => c.id));
-        const valid = (Array.isArray(imported) ? imported : []).filter(
-          (c): c is Conversation =>
-            !!c &&
-            typeof c.id === 'string' &&
-            Array.isArray(c.messages) &&
-            Array.isArray(c.characters) &&
-            (c.type === 'single' || c.type === 'roundtable'),
-        );
-        const newConvs = valid.filter((c) => !existingIds.has(c.id));
+        const newConvs: Conversation[] = [];
+        for (const item of imported) {
+          if (!isConversation(item) || existingIds.has(item.id)) continue;
+          existingIds.add(item.id);
+          newConvs.push(item);
+        }
         if (newConvs.length > 0) {
           set({ conversations: [...newConvs, ...existing] });
         }
         return newConvs.length;
       },
     }),
-    { name: 'legend-talk-conversations', storage: createJSONStorage(() => persistStorage) },
+    { name: 'legend-talk-conversations', storage: conversationStorage },
   ),
 );

@@ -1,8 +1,10 @@
-import { useState, useRef } from 'react';
+import { create } from 'zustand';
 import { useConversationStore } from '../stores/conversations';
 import { presetCharacters } from '../characters/presets';
 import { buildSystemPrompt, resolveProvider, streamResponse, ROUNDTABLE_SUFFIX, MODERATOR_SYSTEM_PROMPT } from '../utils/prompt';
 import i18n from '../i18n';
+import { beginConversationTask, endConversationTask, hasConversationTask, stopConversationTask } from '../utils/conversationTasks';
+import type { Message } from '../types';
 
 const MODERATOR_ID = '__moderator__';
 const FOCUS_ID = '__focus__';
@@ -38,134 +40,112 @@ interface ConvState {
 
 const defaultState: ConvState = { speaker: null, round: null, totalRounds: 0, error: null };
 
-export function useRoundtable(activeConversationId: string) {
-  const abortMap = useRef(new Map<string, AbortController>());
-  const [generatingIds, setGeneratingIds] = useState<Set<string>>(new Set());
-  const [stateMap, setStateMap] = useState(new Map<string, ConvState>());
+function lastIndex(messages: Message[], matches: (message: Message) => boolean) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (matches(messages[i])) return i;
+  }
+  return -1;
+}
 
-  function updateConv(convId: string, updates: Partial<ConvState>) {
-    setStateMap(prev => {
-      const next = new Map(prev);
-      next.set(convId, { ...(next.get(convId) ?? defaultState), ...updates });
-      return next;
+interface RoundJob {
+  turns: string[][];
+  firstRound: number;
+  topic?: string;
+  anchorId?: string;
+  messageId?: string;
+}
+
+const failures = new Map<string, RoundJob>();
+const useRoundtableState = create<Record<string, ConvState>>(() => ({}));
+
+function updateConv(id: string, update: Partial<ConvState>) {
+  useRoundtableState.setState(state => ({ [id]: { ...(state[id] ?? defaultState), ...update } }));
+}
+
+function planTurns(chars: string[], count: number, first?: string[]) {
+  return Array.from({ length: count }, (_, index) => {
+    const speakers = index === 0 && first ? [...first] : [...chars];
+    if (!(index === 0 && first) && speakers.length > 2) fisherYatesShuffle(speakers);
+    if (chars.length > 1) speakers.push(MODERATOR_ID);
+    return speakers;
+  });
+}
+
+async function runJob(id: string, job: RoundJob) {
+  if (hasConversationTask(id)) return;
+  const store = useConversationStore.getState();
+  const conversation = store.getConversation(id);
+  if (!conversation || conversation.messages.slice(-1)[0]?.id !== job.anchorId) return;
+  const provider = resolveProvider();
+  if (!provider) {
+    failures.set(id, job);
+    updateConv(id, { error: i18n.t('chat.noApiKey') });
+    return;
+  }
+  const controller = beginConversationTask(id);
+  if (!controller) return;
+  failures.delete(id);
+  updateConv(id, { error: null, totalRounds: job.firstRound + job.turns.length - 1 });
+  let current = job;
+  try {
+    for (const speakers of job.turns) {
+      updateConv(id, { round: current.firstRound, speaker: null });
+      for (const speaker of speakers) {
+        if (controller.signal.aborted || !store.getConversation(id)) return;
+        const character = presetCharacters.find(c => c.id === speaker);
+        if (speaker === MODERATOR_ID || character) {
+          updateConv(id, { speaker });
+          const messages = speaker === MODERATOR_ID
+            ? buildModeratorMessages(id, provider.lang, job.topic, current.messageId)
+            : buildRoundtableMessages(character!, id, provider.lang, job.topic, current.messageId);
+          const messageId = current.messageId ?? store.addMessage(id, 'character', '', speaker);
+          current = { ...current, messageId, anchorId: messageId };
+          await streamResponse(id, speaker, messages, provider, controller.signal, messageId);
+        }
+        current = { ...current, turns: [current.turns[0].slice(1), ...current.turns.slice(1)], messageId: undefined };
+      }
+      current = { ...current, turns: current.turns.slice(1), firstRound: current.firstRound + 1 };
+    }
+  } catch (err) {
+    if (!controller.signal.aborted && store.getConversation(id)) {
+      failures.set(id, current);
+      updateConv(id, { error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }) });
+    }
+  } finally {
+    endConversationTask(id, controller);
+    updateConv(id, { speaker: null, round: null });
+  }
+}
+
+export function useRoundtable(activeConversationId: string) {
+  function start(conversationId: string, turns: string[][], firstRound = 1) {
+    const conv = useConversationStore.getState().getConversation(conversationId);
+    if (!conv) return;
+    return runJob(conversationId, {
+      turns, firstRound,
+      topic: conv.messages[lastIndex(conv.messages, m => m.characterId === FOCUS_ID)]?.content.trim() || undefined,
+      anchorId: conv.messages.slice(-1)[0]?.id,
     });
   }
 
-  function startGen(conversationId: string, controller: AbortController, totalRounds: number) {
-    abortMap.current.set(conversationId, controller);
-    setGeneratingIds(prev => new Set(prev).add(conversationId));
-    updateConv(conversationId, { error: null, totalRounds });
-  }
-
-  function finishGen(conversationId: string) {
-    abortMap.current.delete(conversationId);
-    setGeneratingIds(prev => { const next = new Set(prev); next.delete(conversationId); return next; });
-    updateConv(conversationId, { speaker: null, round: null });
-  }
-
-  function stop() {
-    abortMap.current.get(activeConversationId)?.abort();
-  }
-
-  /** Run characters + moderator for one round */
-  async function runRound(
-    conversationId: string,
-    provider: NonNullable<ReturnType<typeof resolveProvider>>,
-    signal: AbortSignal,
-    topic: string | undefined,
-    charIds?: string[],
-  ) {
-    const conv = useConversationStore.getState().getConversation(conversationId);
-    if (!conv) return; // conversation deleted before the round started
-    // Shuffle speaking order each round to vary who sets the frame (skip for partial rounds and ≤2 chars)
-    const baseChars = charIds || conv.characters;
-    const chars = !charIds && baseChars.length > 2 ? fisherYatesShuffle([...baseChars]) : baseChars;
-
-    for (const charId of chars) {
-      // Bail if the conversation was deleted mid-round (deletion doesn't abort the signal).
-      if (!useConversationStore.getState().getConversation(conversationId)) return;
-      updateConv(conversationId, { speaker: charId });
-      const character = presetCharacters.find((c) => c.id === charId);
-      if (!character) continue;
-      const messages = buildRoundtableMessages(character, conversationId, provider.lang, topic);
-      await streamResponse(conversationId, charId, messages, provider, signal);
-    }
-
-    if (conv.characters.length > 1 && useConversationStore.getState().getConversation(conversationId)) {
-      updateConv(conversationId, { speaker: MODERATOR_ID });
-      const modMessages = buildModeratorMessages(conversationId, provider.lang, topic);
-      await streamResponse(conversationId, MODERATOR_ID, modMessages, provider, signal);
-    }
-  }
-
   async function sendMessage(conversationId: string, content: string, rounds: number = 3) {
-    const provider = resolveProvider();
-    if (!provider) {
-      // Persist the message so the error Alert's Retry (remove + re-send) can't
-      // destroy typed content when the re-send errors out again.
-      useConversationStore.getState().addMessage(conversationId, 'user', content, undefined);
-      updateConv(conversationId, { error: i18n.t('chat.noApiKey') });
+    const store = useConversationStore.getState();
+    const conversation = store.getConversation(conversationId);
+    if (!conversation || hasConversationTask(conversationId)) return;
+
+    if (conversation.characters.length > 1 && conversation.messages.some(m => m.role === 'user')) {
+      const focus = conversation.messages[lastIndex(conversation.messages, m => m.characterId === FOCUS_ID && !!m.content.trim())];
+      const snapshot = focus?.content.trim() || conversation.messages
+        .filter(m => m.role === 'user' && m.content.trim()).map(m => m.content.trim()).join('\n\n');
+      store.addMessage(conversationId, 'user', content, undefined, snapshot);
+      store.removeMessagesByCharacterId(conversationId, FOCUS_ID);
+      store.addMessage(conversationId, 'character', snapshot ? `${snapshot}\n\n${content}` : content, FOCUS_ID);
+      failures.delete(conversationId);
+      updateConv(conversationId, { error: null });
       return;
     }
-
-    const conversation = useConversationStore.getState().getConversation(conversationId);
-    if (!conversation) return;
-
-    // Director intervention: multi-char conversation that already has at least one user
-    // message. The new message is a course correction from the chair — don't auto-run
-    // rounds; surface the distilled focus so the chair can edit it and start manually.
-    const isDirective = conversation.characters.length > 1 &&
-                        conversation.messages.some((m) => m.role === 'user');
-
-    const controller = new AbortController();
-    startGen(conversationId, controller, rounds);
-
-    try {
-      if (isDirective) {
-        // Compute the snapshot — the focus state that exists right now, which this
-        // intervention is overlaying. The snapshot is attached to the new user message
-        // so a future retry can rebuild focus faithfully (snapshot + edited content),
-        // preserving the chair's focus edits made before this intervention.
-        const store = useConversationStore.getState();
-        let snapshot = '';
-        const before = store.getConversation(conversationId);
-        if (!before) return;
-        for (let i = before.messages.length - 1; i >= 0; i--) {
-          const m = before.messages[i];
-          if (m.characterId === FOCUS_ID && m.content.trim()) { snapshot = m.content.trim(); break; }
-        }
-        if (!snapshot) {
-          // No focus card present (first intervention, or a retry cleared the chain).
-          // Reconstruct from surviving user messages.
-          const priorUserMsgs = before.messages
-            .filter((m) => m.role === 'user' && m.content.trim())
-            .map((m) => m.content.trim());
-          snapshot = priorUserMsgs.join('\n\n');
-        }
-
-        store.addMessage(conversationId, 'user', content, undefined, snapshot);
-
-        const focusText = snapshot ? `${snapshot}\n\n${content}` : content;
-        store.removeMessagesByCharacterId(conversationId, FOCUS_ID);
-        store.addMessage(conversationId, 'character', focusText, FOCUS_ID);
-        return; // Chair will confirm or edit, then call startFromFocus
-      }
-
-      // Non-directive path: the first user message (initial topic)
-      useConversationStore.getState().addMessage(conversationId, 'user', content, undefined);
-
-      updateConv(conversationId, { round: 1 });
-      const topic = await resolveRoundtableTopic(conversationId, provider, controller.signal);
-      for (let round = 1; round <= rounds; round++) {
-        updateConv(conversationId, { round, speaker: null });
-        await runRound(conversationId, provider, controller.signal, topic);
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      updateConv(conversationId, { error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }) });
-    } finally {
-      finishGen(conversationId);
-    }
+    store.addMessage(conversationId, 'user', content, undefined);
+    await start(conversationId, planTurns(conversation.characters, rounds));
   }
 
   /**
@@ -189,167 +169,51 @@ export function useRoundtable(activeConversationId: string) {
     store.addMessage(conversationId, 'character', focusText, FOCUS_ID);
   }
 
-  /**
-   * Run rounds using the user-confirmed topic from the last focus card. Triggered by
-   * the chair clicking Start on the focus card after (optionally) editing it.
-   */
-  async function startFromFocus(conversationId: string, rounds: number) {
-    const provider = resolveProvider();
-    if (!provider) { updateConv(conversationId, { error: i18n.t('chat.noApiKey') }); return; }
-
-    const conv = useConversationStore.getState().getConversation(conversationId);
-    if (!conv) return;
-
-    let focusIdx = -1;
-    for (let i = conv.messages.length - 1; i >= 0; i--) {
-      if (conv.messages[i].characterId === FOCUS_ID) { focusIdx = i; break; }
-    }
-    if (focusIdx < 0) return;
-    const topic = conv.messages[focusIdx].content.trim();
-    if (!topic) return;
-
-    const controller = new AbortController();
-    startGen(conversationId, controller, rounds);
-    updateConv(conversationId, { round: 1 });
-
-    try {
-      for (let round = 1; round <= rounds; round++) {
-        updateConv(conversationId, { round, speaker: null });
-        await runRound(conversationId, provider, controller.signal, topic);
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      updateConv(conversationId, { error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }) });
-    } finally {
-      finishGen(conversationId);
-    }
+  function startFromFocus(id: string, rounds: number) {
+    const conv = useConversationStore.getState().getConversation(id);
+    if (!conv || !conv.messages[lastIndex(conv.messages, m => m.characterId === FOCUS_ID)]?.content.trim()) return;
+    return start(id, planTurns(conv.characters, rounds));
   }
 
-  async function continueFrom(conversationId: string, startCharId: string, rounds: number) {
-    const provider = resolveProvider();
-    if (!provider) { updateConv(conversationId, { error: i18n.t('chat.noApiKey') }); return; }
-
-    const conv = useConversationStore.getState().getConversation(conversationId);
-    if (!conv) return;
-
-    const chars = conv.characters;
-
-    let lastUserIdx = -1;
-    for (let i = conv.messages.length - 1; i >= 0; i--) {
-      if (conv.messages[i].role === 'user') { lastUserIdx = i; break; }
-    }
-    const charMsgs = conv.messages.slice(lastUserIdx + 1).filter((m) => m.role === 'character' && m.characterId && !m.characterId.startsWith('__'));
-    const charsSoFar = charMsgs.length;
-    const completedRounds = Math.floor(charsSoFar / chars.length);
-    // Speaking order is shuffled per round, so conv.characters order can't tell us
-    // who still owes a turn — derive the partial round from who actually spoke.
-    const spokenThisRound = new Set(charMsgs.slice(completedRounds * chars.length).map((m) => m.characterId));
-    // The retried speaker may have been removed from the roundtable after they
-    // spoke. The caller has already deleted their message — regenerate the rest
-    // of the round (and the synthesis) instead of silently doing nothing.
-    const partialChars = [
-      ...(chars.includes(startCharId) ? [startCharId] : []),
-      ...chars.filter((c) => c !== startCharId && !spokenThisRound.has(c)),
+  function continueFrom(id: string, speaker: string, rounds: number) {
+    const conv = useConversationStore.getState().getConversation(id);
+    if (!conv?.characters.length) return;
+    const { messages, characters } = conv;
+    const sessionStart = lastIndex(messages, m => m.role === 'user' || m.characterId === FOCUS_ID);
+    const session = messages.slice(sessionStart + 1);
+    const completedRounds = session.filter(m => m.characterId === MODERATOR_ID && m.content.trim()).length;
+    const currentRound = session.slice(lastIndex(session, m => m.characterId === MODERATOR_ID && !!m.content.trim()) + 1);
+    const spoken = new Set(currentRound.filter(m => m.content.trim()).map(m => m.characterId));
+    const remaining = [
+      ...(characters.includes(speaker) ? [speaker] : []),
+      ...characters.filter(id => id !== speaker && !spoken.has(id)),
     ];
-    const remainingFullRounds = Math.max(0, rounds - completedRounds - 1);
-
-    const controller = new AbortController();
-    startGen(conversationId, controller, completedRounds + 1 + remainingFullRounds);
-    updateConv(conversationId, { round: completedRounds + 1 });
-
-    try {
-      const topic = await resolveRoundtableTopic(conversationId, provider, controller.signal);
-
-      await runRound(conversationId, provider, controller.signal, topic, partialChars);
-
-      for (let r = 0; r < remainingFullRounds; r++) {
-        updateConv(conversationId, { round: completedRounds + 2 + r, speaker: null });
-        await runRound(conversationId, provider, controller.signal, topic);
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      updateConv(conversationId, { error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }) });
-    } finally {
-      finishGen(conversationId);
-    }
+    return start(id, planTurns(characters, Math.max(1, rounds - completedRounds), remaining), completedRounds + 1);
   }
 
-  async function addRounds(conversationId: string, count: number) {
-    const provider = resolveProvider();
-    if (!provider) { updateConv(conversationId, { error: i18n.t('chat.noApiKey') }); return; }
-
-    const controller = new AbortController();
-    startGen(conversationId, controller, count);
-    updateConv(conversationId, { round: 1 });
-
-    try {
-      const topic = await resolveRoundtableTopic(conversationId, provider, controller.signal);
-
-      for (let round = 1; round <= count; round++) {
-        updateConv(conversationId, { round, speaker: null });
-        await runRound(conversationId, provider, controller.signal, topic);
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      updateConv(conversationId, { error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }) });
-    } finally {
-      finishGen(conversationId);
-    }
+  function addRounds(id: string, count: number) {
+    const conv = useConversationStore.getState().getConversation(id);
+    if (conv) return start(id, planTurns(conv.characters, count));
   }
 
-  async function retryModerator(conversationId: string) {
-    const provider = resolveProvider();
-    if (!provider) { updateConv(conversationId, { error: i18n.t('chat.noApiKey') }); return; }
-
-    const controller = new AbortController();
-    startGen(conversationId, controller, 1);
-    updateConv(conversationId, { round: 1, speaker: MODERATOR_ID });
-
-    try {
-      // Skip topic resolution for retry — topic hasn't changed, buildModeratorMessages
-      // falls back to the first user message which is sufficient for re-synthesis
-      const modMessages = buildModeratorMessages(conversationId, provider.lang);
-      await streamResponse(conversationId, MODERATOR_ID, modMessages, provider, controller.signal);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      updateConv(conversationId, { error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }) });
-    } finally {
-      finishGen(conversationId);
-    }
+  function retryModerator(id: string) {
+    return start(id, [[MODERATOR_ID]]);
   }
 
-  const state = stateMap.get(activeConversationId) ?? defaultState;
+  const state = useRoundtableState(s => s[activeConversationId] ?? defaultState);
+  const failed = failures.get(activeConversationId);
   return {
-    sendMessage, continueFrom, addRounds, retryModerator, startFromFocus, retryFromIntervention, stop,
-    isGenerating: generatingIds.has(activeConversationId),
+    sendMessage, continueFrom, addRounds, retryModerator, startFromFocus, retryFromIntervention,
+    stop: () => stopConversationTask(activeConversationId),
+    retryFailed: () => failed && runJob(activeConversationId, failed),
+    canRetry: !!failed && failed.anchorId === useConversationStore.getState()
+      .getConversation(activeConversationId)?.messages.slice(-1)[0]?.id,
+    isGenerating: state.round !== null,
     currentSpeaker: state.speaker,
     currentRound: state.round,
     totalRounds: state.totalRounds,
     error: state.error,
   };
-}
-
-// ── Topic resolution ──────────────────────────────────────────────────
-
-/**
- * Topic = content of the latest non-empty focus card (which the chair may have edited).
- * When no focus card exists, returns undefined; buildRoundtableMessages then falls back
- * to the first user message as the topic anchor.
- */
-async function resolveRoundtableTopic(
-  conversationId: string,
-  _provider: NonNullable<ReturnType<typeof resolveProvider>>,
-  _signal?: AbortSignal,
-): Promise<string | undefined> {
-  const conv = useConversationStore.getState().getConversation(conversationId);
-  if (!conv || conv.characters.length <= 1) return undefined;
-  for (let i = conv.messages.length - 1; i >= 0; i--) {
-    if (conv.messages[i].characterId === FOCUS_ID) {
-      const content = conv.messages[i].content.trim();
-      return content || undefined;
-    }
-  }
-  return undefined;
 }
 
 // ── Message builders ──────────────────────────────────────────────────
@@ -390,11 +254,12 @@ function buildRoundtableMessages(
   conversationId: string,
   lang: string,
   topic?: string,
+  omitMessageId?: string,
 ): RawMsg[] {
   const conversation = useConversationStore.getState().getConversation(conversationId);
   if (!conversation) return [];
   const isMulti = conversation.characters.length > 1;
-  const messages = conversation.messages.filter((m) => m.content.trim());
+  const messages = conversation.messages.filter((m) => m.id !== omitMessageId && m.content.trim());
 
   // Locate moderator syntheses, focus card, and the first user message
   const modIdxs: number[] = [];
@@ -483,10 +348,11 @@ function buildModeratorMessages(
   conversationId: string,
   lang: string,
   topic?: string,
+  omitMessageId?: string,
 ): RawMsg[] {
   const conversation = useConversationStore.getState().getConversation(conversationId);
   if (!conversation) return [];
-  const messages = conversation.messages.filter((m) => m.content.trim());
+  const messages = conversation.messages.filter((m) => m.id !== omitMessageId && m.content.trim());
 
   let lastModIdx = -1;
   let focusIdx = -1;

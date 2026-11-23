@@ -1,8 +1,45 @@
-import { useConversationStore } from '../../src/stores/conversations';
+import { flushConversationStorage, useConversationStore } from '../../src/stores/conversations';
 
 beforeEach(() => {
   useConversationStore.setState(useConversationStore.getInitialState());
   localStorage.clear();
+});
+
+it('validates nested messages and deduplicates IDs within a backup', () => {
+  const store = useConversationStore.getState();
+  const source = store.createConversation('single', ['socrates']);
+  store.addMessage(source, 'user', 'Topic', undefined);
+  const valid = { ...store.getConversation(source)!, id: 'backup' };
+  expect(store.importConversations([
+    valid, valid, { ...valid, id: 'bad', messages: [{ id: 'x', role: 'user', content: 42 }] },
+  ])).toBe(1);
+  expect(store.getConversation('backup')?.messages[0].content).toBe('Topic');
+  expect(store.getConversation('bad')).toBeUndefined();
+});
+
+it('coalesces streaming serialization and never writes a deferred deleted conversation', () => {
+  const store = useConversationStore.getState();
+  const archive = store.createConversation('single', ['socrates']);
+  store.addMessage(archive, 'user', 'x'.repeat(800_000), undefined);
+  const id = store.createConversation('single', ['socrates']);
+  const msg = store.addMessage(id, 'character', '', 'socrates');
+  const write = vi.spyOn(localStorage, 'setItem');
+  try {
+    for (let i = 1; i <= 5; i++) store.updateMessageContent(id, msg, 'y'.repeat(i), true);
+    expect(store.getConversation(id)?.messages[0].content).toBe('yyyyy');
+    expect(write).not.toHaveBeenCalled();
+    flushConversationStorage();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('legend-talk-conversations')).toContain('yyyyy');
+
+    store.updateMessageContent(id, msg, 'pending', true);
+    store.deleteConversation(id);
+    flushConversationStorage();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('legend-talk-conversations')).not.toContain(id);
+  } finally {
+    write.mockRestore();
+  }
 });
 
 describe('conversationStore', () => {

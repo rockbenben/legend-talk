@@ -92,7 +92,7 @@
     "cardNetworkError": "Tidak dapat terhubung ke API — apakah server berjalan?",
     "shareSettings": "Sinkronkan pengaturan",
     "settingsImported": "Pengaturan diimpor",
-    "enterEncryptPassword": "Atur kata sandi untuk melindungi API key (kosongkan untuk mengecualikan key)",
+    "enterEncryptPassword": "Tetapkan kata sandi untuk melindungi kunci API dan endpoint privat (kosongkan untuk tidak menyertakannya)",
     "enterDecryptPassword": "Masukkan kata sandi untuk mendekripsi (kosongkan untuk melewati key)",
     "importConversations": "Impor",
     "importedCount": "{{count}} obrolan diimpor",

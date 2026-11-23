@@ -92,7 +92,7 @@
     "cardNetworkError": "無法連線分享卡片 API — 服務是否已啟動？",
     "shareSettings": "同步設定到其他裝置",
     "settingsImported": "設定已匯入",
-    "enterEncryptPassword": "設定一個密碼保護金鑰（留空則不含金鑰）",
+    "enterEncryptPassword": "設定密碼以保護 API 金鑰和私人端點（留空則省略這兩項）",
     "enterDecryptPassword": "輸入密碼解密設定（留空則跳過金鑰）",
     "importConversations": "匯入對話",
     "importedCount": "成功匯入 {{count}} 個對話",

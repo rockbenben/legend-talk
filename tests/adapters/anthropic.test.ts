@@ -1,6 +1,7 @@
 import { AnthropicAdapter } from '../../src/adapters/anthropic';
 import anthropicSrc from '../../src/adapters/anthropic.ts?raw';
 import type { ThinkingLevel } from '../../src/types';
+import { probeConnection } from '../../src/utils/prompt';
 
 function mockFetchStream(chunks: string[]) {
   const encoder = new TextEncoder();
@@ -17,6 +18,20 @@ function mockFetchStream(chunks: string[]) {
 
 describe('AnthropicAdapter', () => {
   const adapter = new AnthropicAdapter();
+
+  it('surfaces HTTP-success stream errors in chat and connection tests', async () => {
+    const error = 'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n';
+    const provider = { adapter, model: 'test-model', apiKey: 'test-key', lang: 'en', corsProxy: undefined, thinkingLevel: 'off' as const };
+    vi.stubGlobal('fetch', mockFetchStream([error]));
+    await expect(probeConnection(provider)).rejects.toThrow('Overloaded');
+    vi.stubGlobal('fetch', mockFetchStream([
+      'data: {"type":"content_block_delta","delta":{"text":"Partial"}}\n\n',
+      error,
+    ]));
+    const stream = adapter.chat({ ...provider, messages: [{ role: 'user', content: 'Topic' }] });
+    await expect(stream.next()).resolves.toMatchObject({ value: 'Partial' });
+    await expect(stream.next()).rejects.toThrow('Overloaded');
+  });
 
   it('has correct metadata', () => {
     expect(adapter.id).toBe('claude');

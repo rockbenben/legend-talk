@@ -1,7 +1,7 @@
 import { useLangPath } from '../hooks/useLangPath';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Drawer, Input, Button, Typography, theme as antTheme } from 'antd';
 import {
   PlusOutlined,
@@ -226,18 +226,23 @@ export function ConversationList({ activeId }: ConversationListProps) {
                           onClick={(e) => e.stopPropagation()}
                         />
                       ) : (
-                        <Text
+                        <Link
+                          to={lp('/chat/' + conv.id)}
                           className="display-serif"
-                          ellipsis
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={e => { e.stopPropagation(); if (isMobile) setCollapsed(true); }}
                           style={{
                             fontSize: 15,
                             fontWeight: isActive ? 600 : 500,
                             color: isActive ? 'var(--lt-madder)' : token.colorText,
                             display: 'block',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           {getDisplayTitle(conv)}
-                        </Text>
+                        </Link>
                       )}
                     </div>
                     <Button

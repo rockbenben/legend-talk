@@ -1,0 +1,77 @@
+import { webcrypto } from 'node:crypto';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App as AntApp } from 'antd';
+import { MemoryRouter } from 'react-router-dom';
+import { SettingsView } from '../../src/components/SettingsView';
+import i18n from '../../src/i18n';
+import { useSettingsStore } from '../../src/stores/settings';
+import { compressToBase64 } from '../../src/utils/compress';
+import { encrypt } from '../../src/utils/crypto';
+import { resolveProvider } from '../../src/utils/prompt';
+import { decodeSettingsSync, encodeSettingsSync, prepareSettingsImport } from '../../src/utils/settingsSync';
+
+beforeEach(async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  useSettingsStore.setState({ ...useSettingsStore.getInitialState(), language: 'en' });
+  await i18n.changeLanguage('en');
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+async function openLegacyLink(password: string | null, baseUrlByProvider: Partial<Record<string, string>>) {
+  vi.spyOn(window, 'prompt').mockReturnValue(password);
+  const config = await compressToBase64(JSON.stringify({
+    defaultProvider: 'qwen', defaultModel: 'imported-model', baseUrlByProvider, corsEnabled: {},
+    _encrypted: await encrypt(JSON.stringify({ qwen: 'test-key' }), 'test-password'),
+  }));
+  render(<MemoryRouter initialEntries={['/settings?config=' + config]}><AntApp><SettingsView /></AntApp></MemoryRouter>);
+}
+
+describe('settings synchronization', () => {
+  it.each([{}, { qwen: '' }])('previews and commits the official destination for an imported key (%j)', async urls => {
+    useSettingsStore.getState().setProviderBaseUrl('qwen', 'https://old-gateway.example/v1');
+    useSettingsStore.getState().setCorsEnabled('qwen', true);
+    await openLegacyLink('test-password', urls);
+    const confirm = await screen.findByRole('button', { name: 'OK' }, { timeout: 5000 });
+    expect(screen.getByText(/qwen: https:\/\/dashscope/)).not.toBeNull();
+    expect(useSettingsStore.getState().apiKeys.qwen).toBeUndefined();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(resolveProvider()?.apiKey).toBe('test-key'));
+    expect(resolveProvider()?.adapter.baseUrl).toMatch(/^https:\/\/dashscope/);
+    expect(resolveProvider()?.corsProxy).toBeUndefined();
+  });
+
+  it.each(['wrong-password', null])('leaves the entire local state intact when decryption does not complete (%s)', async password => {
+    const previous = useSettingsStore.getState();
+    await openLegacyLink(password, { qwen: 'https://gateway.example/v1' });
+    await waitFor(() => expect(window.prompt).toHaveBeenCalled());
+    if (password) await screen.findByText(i18n.t('chat.importError'), {}, { timeout: 5000 });
+    expect(useSettingsStore.getState()).toBe(previous);
+  });
+
+  it('protects private endpoint addresses along with keys and can restore the matching pair', async () => {
+    const initial = useSettingsStore.getState();
+    const privateUrl = 'https://gateway.example/secret-path?token=test-token';
+    const source = { ...initial, defaultProvider: 'qwen', apiKeys: { qwen: 'private-key' }, baseUrlByProvider: { qwen: privateUrl } };
+    const noPassword = await encodeSettingsSync(source, '');
+    expect(JSON.stringify(noPassword)).not.toMatch(/secret-path|test-token|private-key/);
+    const encoded = await encodeSettingsSync(source, 'test-password');
+    expect(JSON.stringify(encoded)).not.toMatch(/secret-path|test-token|private-key/);
+    const decoded = await decodeSettingsSync({
+      ...encoded, corsEnabled: { qwen: true }, corsProxy: 'https://unrelated-relay.example',
+      baseUrlByProvider: { qwen: 'https://unrelated-gateway.example/v1' },
+    }, 'test-password');
+    const { next, routes } = prepareSettingsImport(decoded.config, decoded.keys, initial);
+    expect(next.apiKeys.qwen).toBe('private-key');
+    expect(routes.find(route => route.id === 'qwen')?.endpoint).toBe(privateUrl);
+    expect(routes.find(route => route.id === 'qwen')?.proxy).toBeUndefined();
+  });
+
+  it('rejects a credential with an invalid destination before applying any fields', () => {
+    const current = useSettingsStore.getState();
+    expect(() => prepareSettingsImport({
+      defaultProvider: 'qwen', baseUrlByProvider: { qwen: '/relative' }, corsEnabled: {},
+    }, { qwen: 'test-key' }, current)).toThrow();
+    expect(useSettingsStore.getState()).toBe(current);
+  });
+});

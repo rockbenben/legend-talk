@@ -92,7 +92,7 @@
     "cardNetworkError": "シェアカードAPIに接続できません — サーバーは起動していますか？",
     "shareSettings": "設定を他のデバイスに同期",
     "settingsImported": "設定をインポートしました",
-    "enterEncryptPassword": "APIキーを保護するパスワードを設定（空欄でキーを除外）",
+    "enterEncryptPassword": "API キーと非公開エンドポイントを保護するパスワードを設定してください（含めない場合は空欄）",
     "enterDecryptPassword": "設定を復号するパスワードを入力（空欄でキーをスキップ）",
     "importConversations": "インポート",
     "importedCount": "{{count}}件の対話をインポートしました",

@@ -1,4 +1,5 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { webcrypto } from 'node:crypto';
 import { MemoryRouter } from 'react-router-dom';
 import { App as AntApp } from 'antd';
 import { ChatView } from '../../src/components/ChatView';
@@ -252,7 +253,67 @@ describe('ChatView — a roundtable that has not started', () => {
   });
 });
 
+describe('ChatView — roundtable recovery', () => {
+  it('retries the failed synthesis without deleting earlier rounds or repeating speakers', async () => {
+    let requests = 0;
+    mockAdapter('OK');
+    const adapter = registry.getAdapter('deepseek')!;
+    vi.mocked(registry.getAdapter).mockReturnValue({
+      ...adapter,
+      async *chat() {
+        if (++requests === 3) throw new Error('[503] upstream unavailable');
+        yield 'Reply ' + requests;
+      },
+    });
+    useSettingsStore.getState().setRoundtableRounds(1);
+    const store = useConversationStore.getState();
+    const id = store.createConversation('roundtable', ['socrates', 'kant']);
+    store.addMessage(id, 'user', 'Topic', undefined);
+    store.addMessage(id, 'character', 'Previous speech', 'socrates');
+    store.addMessage(id, 'character', 'Previous response', 'kant');
+    store.addMessage(id, 'character', 'Previous synthesis', '__moderator__');
+    renderChat(id);
+
+    fireEvent.click(screen.getByRole('button', { name: /1 more round/i }));
+    await screen.findByText(/upstream unavailable/i);
+    const failed = store.getConversation(id)!.messages;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(store.getConversation(id)!.messages[6].content).toBe('Reply 4'));
+    const recovered = store.getConversation(id)!.messages;
+    expect(requests).toBe(4);
+    expect(recovered.slice(0, 6)).toEqual(failed.slice(0, 6));
+    expect(recovered[6]).toMatchObject({ id: failed[6].id, characterId: '__moderator__' });
+  });
+});
+
 describe('ChatView — sharing', () => {
+  it('asks each relay for its own ID when the relay changes', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    const fetchShortId = vi.fn()
+      .mockResolvedValueOnce(Response.json({ id: 'first-id' }))
+      .mockResolvedValueOnce(Response.json({ id: 'second-id' }));
+    vi.stubGlobal('fetch', fetchShortId);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const store = useConversationStore.getState();
+      const id = store.createConversation('single', ['socrates']);
+      store.addMessage(id, 'user', 'Share me', undefined);
+      useSettingsStore.getState().setCorsProxy('https://relay-a.example');
+      renderChat(id);
+      fireEvent.click(screen.getByRole('button', { name: /share chat/i }));
+      const copied = await screen.findByRole('button', { name: /copied/i });
+      act(() => { useSettingsStore.getState().setCorsProxy('https://relay-b.example'); });
+      fireEvent.click(copied);
+      await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+      expect(fetchShortId.mock.calls.map(([url]) => url)).toEqual([
+        'https://relay-a.example/shorten', 'https://relay-b.example/shorten',
+      ]);
+      expect(writeText.mock.calls[1][0]).toMatch(/:second-id$/);
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
   it('says so when the link could not be copied', async () => {
     // The share flow tries a short link through the public relay first; keep
     // the test off the network so it falls straight through to the clipboard.

@@ -131,13 +131,17 @@ export class AnthropicAdapter implements LLMAdapter {
     }
 
     for await (const data of parseSSE(response)) {
+      let parsed;
       try {
-        const parsed = JSON.parse(data);
-        if (parsed.type === 'content_block_delta' && parsed.delta?.text) {
-          yield parsed.delta.text;
-        }
+        parsed = JSON.parse(data);
       } catch {
-        // skip malformed JSON
+        continue;
+      }
+      if (parsed?.type === 'error') {
+        throw new Error(parsed.error?.message || parsed.error?.type || 'Anthropic stream error');
+      }
+      if (parsed?.type === 'content_block_delta' && typeof parsed.delta?.text === 'string' && parsed.delta.text) {
+        yield parsed.delta.text;
       }
     }
   }

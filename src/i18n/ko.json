@@ -92,7 +92,7 @@
     "cardNetworkError": "공유 카드 API에 연결할 수 없습니다 — 서버가 실행 중인가요?",
     "shareSettings": "다른 기기에 설정 동기화",
     "settingsImported": "설정을 가져왔습니다",
-    "enterEncryptPassword": "API 키를 보호할 비밀번호 설정 (비워두면 키 제외)",
+    "enterEncryptPassword": "API 키와 비공개 엔드포인트를 보호할 비밀번호를 설정하세요 (제외하려면 비워 두세요)",
     "enterDecryptPassword": "설정 복호화 비밀번호 입력 (비워두면 키 건너뛰기)",
     "importConversations": "가져오기",
     "importedCount": "{{count}}개의 대화를 가져왔습니다",

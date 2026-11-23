@@ -92,7 +92,7 @@
     "cardNetworkError": "Không thể kết nối API — máy chủ đang chạy chưa?",
     "shareSettings": "Đồng bộ cài đặt",
     "settingsImported": "Đã nhập cài đặt",
-    "enterEncryptPassword": "Đặt mật khẩu để bảo vệ API key (để trống để loại trừ key)",
+    "enterEncryptPassword": "Đặt mật khẩu để bảo vệ khóa API và điểm cuối riêng tư (để trống nếu không muốn đưa chúng vào)",
     "enterDecryptPassword": "Nhập mật khẩu để giải mã (để trống để bỏ qua key)",
     "importConversations": "Nhập",
     "importedCount": "Đã nhập {{count}} cuộc trò chuyện",

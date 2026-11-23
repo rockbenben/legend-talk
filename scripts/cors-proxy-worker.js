@@ -156,7 +156,7 @@ export default {
       if (content.length > MAX_SHORTEN_BYTES) return deny(413, "Payload too large", origin);
       // 时间戳打头保证 list 的字典序 = 时间序（见 pruneLinks）；后缀防同毫秒撞车。
       // base36 的毫秒时间戳到 2059 年都是 8 位，长度不变，排序才稳。
-      const id = Date.now().toString(36) + crypto.randomUUID().slice(0, 4);
+      const id = Date.now().toString(36) + crypto.randomUUID().replace(/-/g, "");
       await env.LINKS.put(id, content);
       ctx?.waitUntil?.(pruneLinks(env.LINKS));
       return new Response(JSON.stringify({ id }), { headers: { "Content-Type": "application/json", ...corsHeaders(origin) } });

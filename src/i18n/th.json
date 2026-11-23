@@ -92,7 +92,7 @@
     "cardNetworkError": "ไม่สามารถเชื่อมต่อ API — เซิร์ฟเวอร์ทำงานอยู่หรือไม่?",
     "shareSettings": "ซิงค์การตั้งค่า",
     "settingsImported": "นำเข้าการตั้งค่าแล้ว",
-    "enterEncryptPassword": "ตั้งรหัสผ่านเพื่อปกป้อง API key (เว้นว่างเพื่อไม่รวม key)",
+    "enterEncryptPassword": "ตั้งรหัสผ่านเพื่อปกป้องคีย์ API และปลายทางส่วนตัว (เว้นว่างหากไม่ต้องการรวมข้อมูลเหล่านี้)",
     "enterDecryptPassword": "ใส่รหัสผ่านเพื่อถอดรหัส (เว้นว่างเพื่อข้าม key)",
     "importConversations": "นำเข้า",
     "importedCount": "นำเข้า {{count}} การสนทนาแล้ว",

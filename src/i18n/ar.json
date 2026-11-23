@@ -92,7 +92,7 @@
     "cardNetworkError": "تعذر الاتصال بـ API — هل الخادم يعمل؟",
     "shareSettings": "مزامنة الإعدادات",
     "settingsImported": "تم استيراد الإعدادات",
-    "enterEncryptPassword": "عيّن كلمة مرور لحماية مفاتيح API (اتركه فارغاً لاستبعاد المفاتيح)",
+    "enterEncryptPassword": "عيّن كلمة مرور لحماية مفاتيح API ونقاط النهاية الخاصة (اترك الحقل فارغًا لاستبعادهما)",
     "enterDecryptPassword": "أدخل كلمة المرور لفك التشفير (اتركه فارغاً لتخطي المفاتيح)",
     "importConversations": "استيراد",
     "importedCount": "تم استيراد {{count}} محادثة",

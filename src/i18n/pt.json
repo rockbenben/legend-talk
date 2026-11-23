@@ -92,7 +92,7 @@
     "cardNetworkError": "Não foi possível conectar à API — o servidor está ativo?",
     "shareSettings": "Sincronizar configurações",
     "settingsImported": "Configurações importadas",
-    "enterEncryptPassword": "Defina uma senha para proteger as API keys (vazio para excluir keys)",
+    "enterEncryptPassword": "Defina uma senha para proteger as chaves de API e os endpoints privados (deixe em branco para excluí-los)",
     "enterDecryptPassword": "Digite a senha para descriptografar (vazio para pular keys)",
     "importConversations": "Importar",
     "importedCount": "{{count}} conversas importadas",

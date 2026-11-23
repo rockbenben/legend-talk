@@ -31,6 +31,11 @@ function renderList() {
 }
 
 describe('ConversationList — ordering', () => {
+  it('exposes the conversation title as a followable link', () => {
+    makeConv('a', 'Philosophy', 1000);
+    renderList();
+    expect(screen.getByRole('link', { name: 'Philosophy' }).getAttribute('href')).toMatch(/\/chat\/a$/);
+  });
   it('lists conversations by last activity, not by creation', () => {
     // Created oldest-first, but the OLDEST one was used most recently. The
     // label ("just now") comes from updatedAt, so a creation-ordered list

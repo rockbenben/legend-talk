@@ -21,7 +21,7 @@ export interface CustomCharacter extends Character {
   era?: string;
 }
 
-interface SettingsState {
+export interface SettingsState {
   apiKeys: Record<string, string>;
   defaultProvider: string;
   /** Active model/thinking for the CURRENT provider — what resolveProvider consumes. */
@@ -58,12 +58,28 @@ interface SettingsState {
   setThinkingLevel: (level: 'off' | 'low' | 'medium' | 'high') => void;
   setRoundtableRounds: (rounds: number) => void;
   setShareCardEndpoint: (url: string) => void;
-  /** Merge imported per-provider memory (settings sync) without touching active values. */
-  mergeProviderMemory: (models: Record<string, string>, thinking: Record<string, ThinkingLevel>) => void;
   toggleFavorite: (characterId: string) => void;
   clearApiKeys: () => void;
   saveCustomCharacter: (char: CustomCharacter) => void;
   deleteCustomCharacter: (id: string) => void;
+}
+
+export function providerSelection(s: SettingsState, provider: string): Partial<SettingsState> {
+  if (provider === s.defaultProvider) return {};
+  const adapter = getAdapter(provider);
+  return {
+    defaultProvider: provider,
+    modelByProvider: { ...s.modelByProvider, [s.defaultProvider]: s.defaultModel },
+    thinkingByProvider: { ...s.thinkingByProvider, [s.defaultProvider]: s.thinkingLevel },
+    defaultModel: s.modelByProvider[provider] ?? adapter?.defaultModel ?? adapter?.models[0]?.id ?? '',
+    thinkingLevel: s.thinkingByProvider[provider] ?? s.thinkingLevel,
+  };
+}
+
+function fallbackForRetiredProvider(s: Partial<SettingsState>): Partial<SettingsState> {
+  if (typeof s.defaultProvider !== 'string' || getAdapter(s.defaultProvider)) return {};
+  const adapter = getAdapter(FALLBACK_PROVIDER);
+  return { defaultProvider: FALLBACK_PROVIDER, defaultModel: adapter?.defaultModel ?? adapter?.models[0]?.id ?? '' };
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -93,20 +109,7 @@ export const useSettingsStore = create<SettingsState>()(
       setApiKey: (provider, key) =>
         set((s) => ({ apiKeys: { ...s.apiKeys, [provider]: key } })),
       setDefaultProvider: (provider) =>
-        set((s) => {
-          if (provider === s.defaultProvider) return {};
-          return {
-            defaultProvider: provider,
-            // Snapshot the outgoing provider's active choices (covers state
-            // persisted before the memory maps existed), then restore the
-            // incoming provider's. First visit falls back to its first catalog
-            // model; thinking level carries over unchanged.
-            modelByProvider: { ...s.modelByProvider, [s.defaultProvider]: s.defaultModel },
-            thinkingByProvider: { ...s.thinkingByProvider, [s.defaultProvider]: s.thinkingLevel },
-            defaultModel: s.modelByProvider[provider] ?? getAdapter(provider)?.defaultModel ?? getAdapter(provider)?.models[0]?.id ?? '',
-            thinkingLevel: s.thinkingByProvider[provider] ?? s.thinkingLevel,
-          };
-        }),
+        set((s) => providerSelection(s, provider)),
       setDefaultModel: (defaultModel) =>
         set((s) => ({ defaultModel, modelByProvider: { ...s.modelByProvider, [s.defaultProvider]: defaultModel } })),
       setLanguage: (language) => set({ language }),
@@ -121,11 +124,6 @@ export const useSettingsStore = create<SettingsState>()(
         set((s) => ({ thinkingLevel, thinkingByProvider: { ...s.thinkingByProvider, [s.defaultProvider]: thinkingLevel } })),
       setRoundtableRounds: (roundtableRounds) => set({ roundtableRounds }),
       setShareCardEndpoint: (shareCardEndpoint) => set({ shareCardEndpoint }),
-      mergeProviderMemory: (models, thinking) =>
-        set((s) => ({
-          modelByProvider: { ...s.modelByProvider, ...models },
-          thinkingByProvider: { ...s.thinkingByProvider, ...thinking },
-        })),
       toggleFavorite: (characterId) =>
         set((s) => ({
           favoriteCharacters: s.favoriteCharacters.includes(characterId)
@@ -155,7 +153,14 @@ export const useSettingsStore = create<SettingsState>()(
       // 键）。分段反而出过事：兜底那步曾经挂在改名【之前】的一个版本段上，于是改过名
       // 的 provider 在改名前就被判成解析不出，一把推回默认服务商。
       // 顺序才是唯一要紧的东西，写在各步注释里。
-      version: 3,
+      version: 4,
+      // Catalog updates can retire a provider even after this storage version
+      // has already been written by a different deployment.
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<SettingsState> | undefined;
+        const merged = { ...current, ...saved };
+        return { ...merged, ...fallbackForRetiredProvider(merged) };
+      },
       migrate: (persisted) => {
         const s = persisted as Partial<SettingsState>;
         if (!s || typeof s !== 'object') return s as SettingsState;
@@ -205,11 +210,7 @@ export const useSettingsStore = create<SettingsState>()(
         // ⚠ 必须排在 1 之后：改过名的 id 在改名【之前】看起来同样是「解析不出」，
         // 先跑就把人一把推回默认服务商，改名表再没机会执行 —— 顺带把上面那段只认
         // litellm 的地址抢救也一起跳过。
-        if (typeof s.defaultProvider === 'string' && !getAdapter(s.defaultProvider)) {
-          s.defaultProvider = FALLBACK_PROVIDER;
-          s.defaultModel = getAdapter(FALLBACK_PROVIDER)?.defaultModel ?? getAdapter(FALLBACK_PROVIDER)?.models[0]?.id ?? '';
-        }
-        return s as SettingsState;
+        return { ...s, ...fallbackForRetiredProvider(s) } as SettingsState;
       },
     },
   ),

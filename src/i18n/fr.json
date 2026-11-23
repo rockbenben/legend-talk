@@ -92,7 +92,7 @@
     "cardNetworkError": "Impossible de se connecter à l'API — le serveur est-il en marche ?",
     "shareSettings": "Synchroniser les paramètres",
     "settingsImported": "Paramètres importés",
-    "enterEncryptPassword": "Définir un mot de passe pour protéger les clés API (vide pour exclure)",
+    "enterEncryptPassword": "Définissez un mot de passe pour protéger les clés API et les points de terminaison privés (laissez vide pour les exclure)",
     "enterDecryptPassword": "Entrer le mot de passe pour déchiffrer (vide pour ignorer les clés)",
     "importConversations": "Importer",
     "importedCount": "{{count}} conversations importées",

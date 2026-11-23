@@ -1,5 +1,7 @@
 import { useSettingsStore, PROVIDER_KEYED_FIELDS } from '../../src/stores/settings';
 import { PROVIDER_ID_MIGRATIONS, PROXY_BY_DEFAULT, getAdapter } from '../../src/adapters/registry';
+import * as registry from '../../src/adapters/registry';
+import { prepareSettingsImport } from '../../src/utils/settingsSync';
 
 beforeEach(() => {
   useSettingsStore.setState(useSettingsStore.getInitialState());
@@ -7,6 +9,24 @@ beforeEach(() => {
 });
 
 describe('settingsStore', () => {
+  it.each([3, 4])('rehydrates a v%s AtlasCloud account after its adapter is retired', async version => {
+    const lookup = getAdapter;
+    const spy = vi.spyOn(registry, 'getAdapter').mockImplementation(id => id === 'atlascloud' ? undefined : lookup(id));
+    try {
+      localStorage.setItem('legend-talk-settings', JSON.stringify({
+        version,
+        state: { defaultProvider: 'atlascloud', defaultModel: 'old-model', apiKeys: { atlascloud: 'old-key' }, theme: 'dark' },
+      }));
+      await useSettingsStore.persist.rehydrate();
+      expect(useSettingsStore.getState()).toMatchObject({
+        defaultProvider: 'deepseek', defaultModel: lookup('deepseek')?.defaultModel,
+        apiKeys: { atlascloud: 'old-key' }, theme: 'dark',
+      });
+      expect(JSON.parse(localStorage.getItem('legend-talk-settings')!).version).toBe(4);
+    } finally {
+      spy.mockRestore();
+    }
+  });
   it('has correct default values', () => {
     const state = useSettingsStore.getState();
     expect(state.apiKeys).toEqual({});
@@ -98,10 +118,13 @@ describe('settingsStore', () => {
       expect(s().thinkingLevel).toBe('off');
     });
 
-    it('mergeProviderMemory merges without touching active values', () => {
+    it('imports per-provider memory without touching active values', () => {
       const s = () => useSettingsStore.getState();
       s().setDefaultModel('deepseek-v4-pro');
-      s().mergeProviderMemory({ openai: 'gpt-5.6' }, { openai: 'medium' });
+      const { next } = prepareSettingsImport({
+        modelByProvider: { openai: 'gpt-5.6' }, thinkingByProvider: { openai: 'medium' },
+      }, {}, s());
+      useSettingsStore.setState(next);
       expect(s().defaultModel).toBe('deepseek-v4-pro');
       expect(s().modelByProvider.openai).toBe('gpt-5.6');
       s().setDefaultProvider('openai');
@@ -118,11 +141,11 @@ describe('settingsStore', () => {
       // Local device: on deepseek with the catalog default active.
       expect(s().defaultProvider).toBe('deepseek');
       expect(s().defaultModel).toBe('deepseek-flash');
-      // applyConfig order: switch provider + set active model FIRST …
-      s().setDefaultProvider('openai');
-      s().setDefaultModel('gpt-5.6');
-      // … then merge imported per-provider memory LAST.
-      s().mergeProviderMemory({ deepseek: 'deepseek-v4-pro', openai: 'gpt-5.6' }, {});
+      const { next } = prepareSettingsImport({
+        defaultProvider: 'openai', defaultModel: 'gpt-5.6',
+        modelByProvider: { deepseek: 'deepseek-v4-pro', openai: 'gpt-5.6' },
+      }, {}, s());
+      useSettingsStore.setState(next);
       // Switching back to deepseek must show the imported model, not the local one.
       s().setDefaultProvider('deepseek');
       expect(s().defaultModel).toBe('deepseek-v4-pro');

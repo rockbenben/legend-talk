@@ -1,5 +1,5 @@
 import { useSettingsStore } from '../stores/settings';
-import { useConversationStore } from '../stores/conversations';
+import { flushConversationStorage, useConversationStore } from '../stores/conversations';
 import { getAdapter } from '../adapters/registry';
 import type { LLMAdapter } from '../types';
 import { findProvider } from '../adapters/providerCatalog.generated';
@@ -144,8 +144,7 @@ export function isProviderConfigured(s: { defaultProvider: string; apiKeys: Reco
   return !!s.apiKeys[s.defaultProvider]?.trim();
 }
 
-export function resolveProvider() {
-  const settings = useSettingsStore.getState();
+export function resolveProvider(settings = useSettingsStore.getState()) {
   let adapter = getAdapter(settings.defaultProvider);
   if (!adapter) return null;
 
@@ -337,25 +336,24 @@ export async function streamResponse(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
   provider: NonNullable<ReturnType<typeof resolveProvider>>,
   signal?: AbortSignal,
+  existingMessageId?: string,
 ): Promise<void> {
   // Builders return [] when the conversation vanished mid-flight (e.g. deleted during
   // a roundtable). Nothing to send — don't create a phantom bubble or POST empty messages.
   if (messages.length === 0) return;
 
   const store = useConversationStore.getState();
-  const msgId = store.addMessage(conversationId, 'character', '', characterId);
+  const msgId = existingMessageId ?? store.addMessage(conversationId, 'character', '', characterId);
 
-  // Throttle token flushes: writing to the store every token triggers a full
-  // conversations array clone + persist serialization (LS + IDB). Batching to
-  // ~50ms (≈ 20 fps perceived streaming) keeps text fluid while cutting
-  // serialization work by 4-10× at typical LLM token rates.
+  // Update the transcript about every 50ms. Conversation storage coalesces
+  // these updates before JSON serialization and flushes at the end of a turn.
   let accumulated = '';
   let lastFlushed = '';
   let lastFlushAt = 0;
   const FLUSH_MS = 50;
   const flush = () => {
     if (accumulated === lastFlushed) return;
-    useConversationStore.getState().updateMessageContent(conversationId, msgId, accumulated);
+    useConversationStore.getState().updateMessageContent(conversationId, msgId, accumulated, true);
     lastFlushed = accumulated;
     lastFlushAt = Date.now();
   };
@@ -368,6 +366,7 @@ export async function streamResponse(
       thinkingLevel: provider.thinkingLevel !== 'off' ? provider.thinkingLevel : undefined,
       signal,
     })) {
+      if (signal?.aborted) return;
       accumulated += token;
       if (Date.now() - lastFlushAt >= FLUSH_MS) {
         // Conversation deleted mid-stream — stop consuming so the underlying
@@ -387,5 +386,6 @@ export async function streamResponse(
     if (cleaned !== accumulated) {
       useConversationStore.getState().updateMessageContent(conversationId, msgId, cleaned);
     }
+    flushConversationStorage();
   }
 }

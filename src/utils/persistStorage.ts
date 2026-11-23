@@ -55,7 +55,9 @@ export const persistStorage: StateStorage = {
 
 /** Clear all app data from both localStorage and IndexedDB */
 export async function clearAllStorage(): Promise<void> {
-  try { localStorage.clear(); } catch { /* ok */ }
+  for (const key of ['legend-talk-settings', 'legend-talk-conversations', 'legend-talk-short-links', 'settings-showCodingPlans']) {
+    tryLS('remove', key);
+  }
   try { sessionStorage.removeItem('legend-talk-no-shorten'); } catch { /* ok */ }
   try { await clear(store); } catch { /* ok */ }
 }

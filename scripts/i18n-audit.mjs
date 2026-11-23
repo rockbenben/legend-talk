@@ -65,3 +65,4 @@ for (const l of langs.slice(1)) {
   }
 }
 console.log(issues === 0 ? 'ALL CLEAN' : `${issues} languages with issues`);
+if (issues > 0) process.exitCode = 1;

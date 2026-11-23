@@ -61,6 +61,7 @@ describe('CORS Worker', () => {
     // list 回来的头几个才真的是最旧的。改成纯随机 id 会静默失去淘汰能力：
     // 代码照跑，删掉的却是随机几条。
     expect(worker).toContain('Date.now().toString(36)');
+    expect(worker).toContain('crypto.randomUUID().replace(/-/g, "")');
   });
 
   it('转发请求头用白名单 —— 黑名单挡不住上游明天新增的头', () => {

@@ -1,79 +1,81 @@
-import { useState, useRef } from 'react';
+import { create } from 'zustand';
 import { useConversationStore } from '../stores/conversations';
 import { presetCharacters } from '../characters/presets';
 import { buildSystemPrompt, resolveProvider, streamResponse } from '../utils/prompt';
+import { beginConversationTask, endConversationTask, hasConversationTask, stopConversationTask } from '../utils/conversationTasks';
+import type { ChatParams } from '../types';
 import i18n from '../i18n';
 
+interface FailedReply {
+  anchorId?: string;
+  messageId?: string;
+}
+
+interface ChatState {
+  isGenerating: boolean;
+  error: string | null;
+  failed?: FailedReply;
+}
+
+const idle: ChatState = { isGenerating: false, error: null };
+const useChatState = create<Record<string, ChatState>>(() => ({}));
+
+async function generate(id: string, content?: string, failed?: FailedReply) {
+  const store = useConversationStore.getState();
+  if (hasConversationTask(id) || !store.getConversation(id)) return;
+  if (content) store.addMessage(id, 'user', content, undefined);
+  const conv = store.getConversation(id);
+  if (!conv) return;
+  const anchorId = conv.messages.slice(-1)[0]?.id;
+  if (failed && failed.anchorId !== anchorId) return;
+  const character = presetCharacters.find(c => c.id === conv.characters[0]);
+  const provider = resolveProvider();
+  if (!character || !provider) {
+    useChatState.setState({
+      [id]: { ...idle, error: i18n.t(character ? 'chat.noApiKey' : 'common.somethingWrong'), failed: { anchorId, messageId: failed?.messageId } },
+    });
+    return;
+  }
+
+  const controller = beginConversationTask(id);
+  if (!controller) return;
+  useChatState.setState({ [id]: { ...idle, isGenerating: true } });
+  const messages: ChatParams['messages'] = [
+    { role: 'system', content: buildSystemPrompt(character.systemPrompt, provider.lang) },
+  ];
+  for (const msg of conv.messages) {
+    if (msg.id === failed?.messageId || !msg.content.trim()) continue;
+    if (msg.role === 'character' && (!msg.characterId || msg.characterId.startsWith('__'))) continue;
+    messages.push({ role: msg.role === 'user' ? 'user' : 'assistant', content: msg.content });
+  }
+  const messageId = failed?.messageId ?? store.addMessage(id, 'character', '', character.id);
+  try {
+    await streamResponse(id, character.id, messages, provider, controller.signal, messageId);
+    useChatState.setState({ [id]: idle });
+  } catch (err) {
+    useChatState.setState({
+      [id]: controller.signal.aborted ? idle : {
+        isGenerating: false,
+        error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }),
+        failed: { anchorId: messageId, messageId },
+      },
+    });
+  } finally {
+    endConversationTask(id, controller);
+  }
+}
+
 export function useChat(activeConversationId: string) {
-  const abortMap = useRef(new Map<string, AbortController>());
-  const [generatingIds, setGeneratingIds] = useState<Set<string>>(new Set());
-  const [errorMap, setErrorMap] = useState<Map<string, string>>(new Map());
-
-  function buildMessages(conversationId: string, characterPrompt: string, lang: string) {
-    const conv = useConversationStore.getState().getConversation(conversationId)!;
-    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-      { role: 'system', content: buildSystemPrompt(characterPrompt, lang) },
-    ];
-    for (const msg of conv.messages) {
-      if (msg.role === 'character' && (!msg.characterId || msg.characterId.startsWith('__'))) continue; // skip analysis messages
-      if (!msg.content.trim()) continue; // skip empty messages
-      messages.push({ role: msg.role === 'user' ? 'user' : 'assistant', content: msg.content });
-    }
-    return messages;
-  }
-
-  async function generate(conversationId: string, addUserMessage?: string) {
-    const conversation = useConversationStore.getState().getConversation(conversationId);
-    if (!conversation) return;
-
-    // Persist the user message before the failure-prone checks below. The error
-    // Alert's Retry removes the message and re-sends, relying on this re-add —
-    // erroring out before the add would make Retry destroy typed content.
-    if (addUserMessage) {
-      useConversationStore.getState().addMessage(conversationId, 'user', addUserMessage, undefined);
-    }
-
-    const characterId = conversation.characters[0];
-    const character = presetCharacters.find((c) => c.id === characterId);
-    if (!character) {
-      // Character no longer exists (e.g. a deleted custom character) — surface an
-      // error instead of silently swallowing the user's message.
-      setErrorMap(prev => new Map(prev).set(conversationId, i18n.t('common.somethingWrong')));
-      return;
-    }
-
-    const provider = resolveProvider();
-    if (!provider) {
-      setErrorMap(prev => new Map(prev).set(conversationId, i18n.t('chat.noApiKey')));
-      return;
-    }
-
-    const controller = new AbortController();
-    abortMap.current.set(conversationId, controller);
-    setGeneratingIds(prev => new Set(prev).add(conversationId));
-    setErrorMap(prev => { const next = new Map(prev); next.delete(conversationId); return next; });
-
-    try {
-      const messages = buildMessages(conversationId, character.systemPrompt, provider.lang);
-      await streamResponse(conversationId, characterId, messages, provider, controller.signal);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setErrorMap(prev => new Map(prev).set(conversationId, err instanceof Error ? err.message : i18n.t('common.error', { message: '' })));
-    } finally {
-      abortMap.current.delete(conversationId);
-      setGeneratingIds(prev => { const next = new Set(prev); next.delete(conversationId); return next; });
-    }
-  }
-
-  function stop() {
-    abortMap.current.get(activeConversationId)?.abort();
-  }
-
+  const state = useChatState(s => s[activeConversationId] ?? idle);
+  const canRetry = !!state.failed && state.failed.anchorId === useConversationStore.getState()
+    .getConversation(activeConversationId)?.messages.slice(-1)[0]?.id;
   return {
-    sendMessage: (conversationId: string, content: string) => generate(conversationId, content),
-    regenerate: (conversationId: string) => generate(conversationId),
-    stop,
-    isGenerating: generatingIds.has(activeConversationId),
-    error: errorMap.get(activeConversationId) ?? null,
+    sendMessage: (id: string, content: string) => generate(id, content),
+    regenerate: (id: string) => generate(id),
+    stop: () => stopConversationTask(activeConversationId),
+    retryFailed: () => state.failed && generate(activeConversationId, undefined, state.failed),
+    canRetry,
+    isGenerating: state.isGenerating,
+    error: state.error,
   };
 }

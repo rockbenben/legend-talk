@@ -1,4 +1,4 @@
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useChat } from '../../src/hooks/useChat';
 import { useConversationStore } from '../../src/stores/conversations';
 import { useSettingsStore } from '../../src/stores/settings';
@@ -11,6 +11,29 @@ beforeEach(() => {
 });
 
 describe('useChat', () => {
+  it('keeps the original task controllable after remount and rejects a duplicate send', async () => {
+    const chat = vi.fn(async function* ({ signal }: import('../../src/types').ChatParams) {
+      yield 'Partial';
+      await new Promise<void>(resolve => signal?.addEventListener('abort', () => resolve(), { once: true }));
+    });
+    vi.spyOn(registry, 'getAdapter').mockReturnValue({ id: 'deepseek', name: 'Test', models: [], chat });
+    useSettingsStore.getState().setApiKey('deepseek', 'test-key');
+    const store = useConversationStore.getState();
+    const id = store.createConversation('single', ['socrates']);
+    const original = renderHook(() => useChat(id));
+    let task!: Promise<void>;
+    act(() => { task = original.result.current.sendMessage(id, 'Topic'); });
+    await waitFor(() => expect(store.getConversation(id)?.messages[1].content).toBe('Partial'));
+    original.unmount();
+
+    const reopened = renderHook(() => useChat(id));
+    expect(reopened.result.current.isGenerating).toBe(true);
+    await act(async () => reopened.result.current.sendMessage(id, 'Duplicate'));
+    expect(chat).toHaveBeenCalledTimes(1);
+    await act(async () => { reopened.result.current.stop(); await task; });
+    expect(reopened.result.current.isGenerating).toBe(false);
+    expect(store.getConversation(id)?.messages.map(m => m.content)).toEqual(['Topic', 'Partial']);
+  });
   it('sends a message and streams response', async () => {
     const mockChat = async function* () {
       yield 'Hello';

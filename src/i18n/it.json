@@ -92,7 +92,7 @@
     "cardNetworkError": "Impossibile connettersi all'API — il server è in esecuzione?",
     "shareSettings": "Sincronizza impostazioni",
     "settingsImported": "Impostazioni importate",
-    "enterEncryptPassword": "Imposta una password per proteggere le chiavi API (vuoto per escludere)",
+    "enterEncryptPassword": "Imposta una password per proteggere le chiavi API e gli endpoint privati (lascia vuoto per escluderli)",
     "enterDecryptPassword": "Inserisci la password per decifrare (vuoto per saltare le chiavi)",
     "importConversations": "Importa",
     "importedCount": "{{count}} conversazioni importate",

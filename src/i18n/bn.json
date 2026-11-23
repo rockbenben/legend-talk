@@ -92,7 +92,7 @@
     "cardNetworkError": "API-তে সংযোগ করা যাচ্ছে না — সার্ভার চলছে কি?",
     "shareSettings": "সেটিংস সিঙ্ক করুন",
     "settingsImported": "সেটিংস আমদানি হয়েছে",
-    "enterEncryptPassword": "API কী সুরক্ষার জন্য পাসওয়ার্ড সেট করুন (খালি রাখলে কী বাদ যাবে)",
+    "enterEncryptPassword": "API কী ও ব্যক্তিগত এন্ডপয়েন্ট সুরক্ষিত করতে পাসওয়ার্ড দিন (বাদ দিতে খালি রাখুন)",
     "enterDecryptPassword": "ডিক্রিপ্ট করতে পাসওয়ার্ড দিন (খালি রাখলে কী বাদ যাবে)",
     "importConversations": "আমদানি",
     "importedCount": "{{count}}টি কথোপকথন আমদানি হয়েছে",

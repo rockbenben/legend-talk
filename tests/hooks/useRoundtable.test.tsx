@@ -26,6 +26,20 @@ function mockAdapter() {
 }
 
 describe('useRoundtable', () => {
+  it('uses moderation boundaries when the roster grew after a completed round', async () => {
+    mockAdapter();
+    const store = useConversationStore.getState();
+    const id = store.createConversation('roundtable', ['socrates', 'munger']);
+    store.addMessage(id, 'user', 'Topic', undefined);
+    store.addMessage(id, 'character', 'Previous speech', 'socrates');
+    store.addMessage(id, 'character', 'Previous response', 'munger');
+    store.addMessage(id, 'character', 'Previous synthesis', '__moderator__');
+    store.updateCharacters(id, ['socrates', 'munger', 'feynman']);
+    const { result } = renderHook(() => useRoundtable(id));
+    await act(async () => result.current.continueFrom(id, 'socrates', 2));
+    expect(store.getConversation(id)?.messages.slice(4).map(m => m.characterId))
+      .toEqual(['socrates', 'munger', 'feynman', '__moderator__']);
+  });
   it('runs multiple rounds with moderator synthesis', async () => {
     mockAdapter();
 

@@ -92,7 +92,7 @@
     "cardNetworkError": "API'ye bağlanılamıyor — sunucu çalışıyor mu?",
     "shareSettings": "Ayarları senkronize et",
     "settingsImported": "Ayarlar içe aktarıldı",
-    "enterEncryptPassword": "API anahtarlarını korumak için şifre belirleyin (boş bırakarak hariç tutun)",
+    "enterEncryptPassword": "API anahtarlarını ve özel uç noktaları korumak için parola belirleyin (bunları hariç tutmak için boş bırakın)",
     "enterDecryptPassword": "Şifre çözmek için şifre girin (boş bırakarak atlayın)",
     "importConversations": "İçe aktar",
     "importedCount": "{{count}} sohbet içe aktarıldı",

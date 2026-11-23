@@ -92,7 +92,7 @@
     "cardNetworkError": "Keine Verbindung zur API — läuft der Server?",
     "shareSettings": "Einstellungen synchronisieren",
     "settingsImported": "Einstellungen importiert",
-    "enterEncryptPassword": "Passwort zum Schutz der API-Schlüssel festlegen (leer lassen um Schlüssel auszuschließen)",
+    "enterEncryptPassword": "Passwort zum Schutz von API-Schlüsseln und privaten Endpunkten festlegen (zum Auslassen leer lassen)",
     "enterDecryptPassword": "Passwort zur Entschlüsselung eingeben (leer lassen um Schlüssel zu überspringen)",
     "importConversations": "Importieren",
     "importedCount": "{{count}} Unterhaltungen importiert",

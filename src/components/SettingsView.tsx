@@ -17,7 +17,7 @@ import { compressToBase64, decompressFromBase64 } from '../utils/compress';
 import { decodeSettingsSync, encodeSettingsSync, hasPrivateSyncSettings, prepareSettingsImport } from '../utils/settingsSync';
 import { useConversationStore } from '../stores/conversations';
 import { clearAllStorage } from '../utils/persistStorage';
-import { ensureLanguageLoaded } from '../i18n';
+import { resolveSupported } from '../i18n';
 import { useLangPath } from '../hooks/useLangPath';
 import { useShowCodingPlans } from '../hooks/useShowCodingPlans';
 import { CharacterEditor } from './CharacterEditor';
@@ -131,9 +131,11 @@ export function SettingsView() {
             }
             if (importedCharacters.length) clearNameCache();
             useSettingsStore.setState(next);
-            if (previous.language !== next.language) ensureLanguageLoaded(next.language).then(() => i18n.changeLanguage(next.language));
             message.success(t('chat.settingsImported'));
-            navigate(lp('/chat'));
+            const importedLanguage = resolveSupported(next.language);
+            const supported = i18n.options.supportedLngs || [];
+            const languageChanged = previous.language !== next.language && importedLanguage !== 'cimode' && supported.includes(importedLanguage);
+            navigate(languageChanged ? '/' + importedLanguage + '/chat' : lp('/chat'));
           },
         });
       } catch {
@@ -484,10 +486,7 @@ export function SettingsView() {
             <Select
               aria-label={t('settings.language')}
               value={i18n.language}
-              onChange={async (lng) => {
-                await ensureLanguageLoaded(lng);
-                await i18n.changeLanguage(lng);
-                settings.setLanguage(lng);
+              onChange={(lng) => {
                 navigate(`/${lng}/settings?tab=general`, { replace: true });
               }}
               options={((i18n.options.supportedLngs || []) as string[]).filter((l) => l !== 'cimode').map((lng) => ({ value: lng, label: LANG_DISPLAY[lng] || lng }))}

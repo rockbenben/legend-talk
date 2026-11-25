@@ -35,6 +35,19 @@ describe('CharacterPicker', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('waits for IME confirmation before adding a custom participant with Enter', () => {
+    const { onSelect } = renderPicker();
+    const search = screen.getByRole('textbox', { name: i18n.t('home.search') });
+    fireEvent.change(search, { target: { value: '新测试角色' } });
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    fireEvent.keyUp(search, { key: 'Enter' });
+    fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyUp(search, { key: 'Enter' });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.keyDown(search, { key: 'Enter', keyCode: 13 });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
   it('hides characters that are already at the table', () => {
     render(
       <AntApp>

@@ -81,7 +81,10 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
           allowClear
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onPressEnter={() => filtered.length === 0 && handleCustom()}
+          onPressEnter={(e) => {
+            if (!e.nativeEvent.isComposing && e.keyCode !== 229 && filtered.length === 0) handleCustom();
+          }}
+          aria-label={t('home.search')}
           placeholder={t('home.search')}
         />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, width: '100%' }}>

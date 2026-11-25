@@ -29,6 +29,16 @@ describe('parseSharedPayload', () => {
     }
   });
 
+  it('keeps valid transcript entries when a link has malformed messages or participant IDs', () => {
+    const valid = { role: 'character', characterId: 'socrates', content: 'What is justice?' };
+    const out = parseSharedPayload(JSON.stringify({
+      characters: ['socrates', null, 42],
+      messages: [null, { role: 'unknown', content: 'Ignored' }, { ...valid, characterId: [] }, valid],
+    }));
+    expect(out.characters).toEqual(['socrates']);
+    expect(out.messages).toEqual([valid]);
+  });
+
   it('preserves an empty-string title as undefined-equivalent falsy', () => {
     const out = parseSharedPayload(JSON.stringify({ title: '', characters: [], messages: [] }));
     expect(out.title).toBe('');

@@ -38,8 +38,14 @@ export function parseSharedPayload(json: string): SharedData {
   if (!Array.isArray(obj?.messages) || !Array.isArray(obj?.characters)) {
     throw new Error('Malformed share payload');
   }
-  if (typeof obj.title !== 'string') obj.title = undefined;
-  return obj as SharedData;
+  return {
+    title: typeof obj.title === 'string' ? obj.title : undefined,
+    characters: obj.characters.filter((id: unknown) => typeof id === 'string'),
+    messages: obj.messages.filter((msg: Partial<SharedMessage> | null) =>
+      msg && (msg.role === 'user' || msg.role === 'character') && typeof msg.content === 'string' &&
+      (msg.characterId === undefined || typeof msg.characterId === 'string'),
+    ),
+  };
 }
 
 export function SharedView() {
@@ -47,16 +53,16 @@ export function SharedView() {
   const { t } = useTranslation();
   const lp = useLangPath();
   const [shared, setShared] = useState<SharedData | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     if (!data) return;
     setShared(null);
-    setError('');
+    setError(false);
     const controller = new AbortController();
     const cancel = () => controller.abort();
     const reject = () => {
-      if (!controller.signal.aborted) setError(t('common.error', { message: t('shared.invalidLink') }));
+      if (!controller.signal.aborted) setError(true);
     };
 
     // Successful JSON.parse doesn't guarantee a well-formed payload (old or
@@ -84,7 +90,7 @@ export function SharedView() {
       .then(accept)
       .catch(reject);
     return cancel;
-  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data]);
 
   const startOwn = (
     <Link className="lt-public-cta" to={lp('/chat')}>
@@ -97,7 +103,7 @@ export function SharedView() {
     return (
       <div className="lt-public-state">
         <h1>{t('shared.title')}</h1>
-        <p role="alert">{error}</p>
+        <p role="alert">{t('common.error', { message: t('shared.invalidLink') })}</p>
         {startOwn}
       </div>
     );
@@ -141,8 +147,6 @@ export function SharedView() {
           )}
         </header>
         {shared.messages.map((msg, idx) => {
-          // Links can contain malformed entries from old clients or third parties.
-          if (!msg || typeof msg.content !== 'string') return null;
           const msgChar = msg.characterId ? presetCharacters.find((c) => c.id === msg.characterId) : undefined;
           const prev = shared.messages[idx - 1];
           const opensRound = isMulti && msg.role === 'character' && typeof msg.characterId === 'string' && !msg.characterId.startsWith('__') &&

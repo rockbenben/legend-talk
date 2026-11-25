@@ -14,7 +14,6 @@ export default defineConfig({
         // `manualChunks is not a function`。函数形式 rollup 和 rolldown 都认。
         manualChunks(id: string) {
           if (!id.includes('node_modules')) return;
-          if (/[\/]node_modules[\/](antd|@ant-design|@rc-component|dayjs)[\/]/.test(id)) return 'antd';
           if (/[\/]node_modules[\/](react-markdown|remark-[^\/]+|micromark[^\/]*|mdast-[^\/]+|unist-[^\/]+|hast-[^\/]+|unified|vfile[^\/]*)[\/]/.test(id)) return 'markdown';
           if (/[\/]node_modules[\/](react|react-dom|scheduler|react-router|react-router-dom|zustand|i18next|react-i18next|use-sync-external-store)[\/]/.test(id)) return 'vendor';
         },

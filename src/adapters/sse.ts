@@ -33,6 +33,7 @@ export async function* parseSSE(response: Response): AsyncGenerator<string> {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let previousChunkEndedWithCR = false;
   let dataLines: string[] = [];
 
   // Strip an optional single leading space after "data:" (per SSE spec).
@@ -59,13 +60,17 @@ export async function* parseSSE(response: Response): AsyncGenerator<string> {
       const { done, value } = await readOrStall();
       if (done) break;
 
-      buffer += decoder.decode(value, { stream: true });
+      const text = decoder.decode(value, { stream: true });
+      if (!text) continue;
+      // SSE accepts CR, LF and CRLF. A CRLF split across reads is one line ending.
+      const chunk = previousChunkEndedWithCR && text.startsWith('\n') ? text.slice(1) : text;
+      previousChunkEndedWithCR = text.endsWith('\r');
+      buffer += chunk.replace(/\r\n?/g, '\n');
 
       let nl: number;
       while ((nl = buffer.indexOf('\n')) !== -1) {
-        let line = buffer.slice(0, nl);
+        const line = buffer.slice(0, nl);
         buffer = buffer.slice(nl + 1);
-        if (line.endsWith('\r')) line = line.slice(0, -1); // CRLF
 
         if (line === '') {
           // Blank line → dispatch the accumulated event.
@@ -85,8 +90,7 @@ export async function* parseSSE(response: Response): AsyncGenerator<string> {
     // Flush any bytes held by the decoder (e.g. a multibyte char split across the
     // final read), then handle a final event that wasn't terminated by a blank line.
     buffer += decoder.decode();
-    const tail = buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer;
-    if (tail.startsWith('data:')) dataLines.push(fieldValue(tail));
+    if (buffer.startsWith('data:')) dataLines.push(fieldValue(buffer));
     if (dataLines.length > 0) {
       const data = dataLines.join('\n');
       if (data !== '[DONE]') yield data;
@@ -95,6 +99,7 @@ export async function* parseSSE(response: Response): AsyncGenerator<string> {
     // Release the lock and cancel the body on every exit path — normal [DONE]
     // return, consumer break (abort), or error — so the connection isn't held
     // open until GC.
-    reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }

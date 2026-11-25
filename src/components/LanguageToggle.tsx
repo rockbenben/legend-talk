@@ -2,8 +2,6 @@ import { Button, Dropdown } from 'antd';
 import { GlobalOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
-import { useSettingsStore } from '../stores/settings';
-import { ensureLanguageLoaded } from '../i18n';
 import { isRtlLang } from '../utils/lang';
 
 const LANG_DISPLAY: Record<string, string> = {
@@ -18,14 +16,10 @@ export function LanguageToggle() {
   const navigate = useNavigate();
   const location = useLocation();
   const { lang: currentLangParam } = useParams<{ lang?: string }>();
-  const setLanguage = useSettingsStore((s) => s.setLanguage);
 
   const languages = (i18n.options.supportedLngs || Object.keys(i18n.store.data)).filter((l) => l !== 'cimode') as string[];
 
-  const handleSelect = async (lng: string) => {
-    await ensureLanguageLoaded(lng);
-    i18n.changeLanguage(lng);
-    setLanguage(lng);
+  const handleSelect = (lng: string) => {
     let path = location.pathname;
     if (currentLangParam && path.startsWith(`/${currentLangParam}`)) {
       path = path.slice(currentLangParam.length + 1);

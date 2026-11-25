@@ -68,6 +68,14 @@ describe('parseSSE', () => {
     expect(results).toEqual(['line one\nline two']);
   });
 
+  it('handles CR line endings and split CRLF without breaking multiline events', async () => {
+    const response = makeStream(['data: first\r', '\ndata: second\r\rdata: next\r\r']);
+    const results: string[] = [];
+    for await (const data of parseSSE(response)) results.push(data);
+    expect(results).toEqual(['first\nsecond', 'next']);
+    expect(response.body?.locked).toBe(false);
+  });
+
   it('flushes a final event with no trailing blank line', async () => {
     const response = makeStream(['data: {"text":"tail"}']);
     const results: string[] = [];

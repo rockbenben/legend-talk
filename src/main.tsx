@@ -19,7 +19,7 @@ import '@fontsource/spectral/500-italic.css';
 import '@fontsource/noto-serif-sc/400.css';
 import '@fontsource/noto-serif-sc/600.css';
 import '@fontsource/noto-serif-sc/700.css';
-import i18n, { ensureLanguageLoaded, resolveSupported } from './i18n';
+import i18n from './i18n';
 import { useSettingsStore } from './stores/settings';
 import { presetCharacters } from './characters/presets';
 import App from './App';
@@ -42,20 +42,8 @@ function injectCustomCharacters() {
 }
 injectCustomCharacters();
 
-// Sync i18n with persisted user preference on startup
-const savedLang = resolveSupported(useSettingsStore.getState().language);
-if (savedLang && i18n.language !== savedLang) {
-  ensureLanguageLoaded(savedLang).then(() => i18n.changeLanguage(savedLang));
-}
-
 // Handle async hydration from IndexedDB (when localStorage is unavailable)
-useSettingsStore.persist.onFinishHydration((state) => {
-  const lng = resolveSupported(state.language);
-  if (lng && i18n.language !== lng) {
-    ensureLanguageLoaded(lng).then(() => i18n.changeLanguage(lng));
-  }
-  injectCustomCharacters();
-});
+useSettingsStore.persist.onFinishHydration(injectCustomCharacters);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

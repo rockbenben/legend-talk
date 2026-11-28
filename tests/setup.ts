@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 
 // jsdom implements neither of these; antd's responsive observers and ChatView's
 // transcript watcher need them.

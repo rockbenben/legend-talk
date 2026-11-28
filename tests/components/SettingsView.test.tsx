@@ -39,6 +39,24 @@ it('keeps the connection error beside the test and clears it when the key change
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+it('links to provider resources beside the provider and key labels', () => {
+  useSettingsStore.getState().setDefaultProvider('deepseek');
+  render(<MemoryRouter><AntApp><SettingsView /></AntApp></MemoryRouter>);
+
+  const endpoint = screen.getByLabelText(i18n.t('settings.endpoint'));
+  const docs = screen.getByRole('link', { name: i18n.t('settings.docs') });
+  expect(docs.getAttribute('href')).toBe('https://api-docs.deepseek.com/');
+  const provider = screen.getByLabelText(i18n.t('settings.provider'));
+  expect(docs.closest('.ant-form-item-label')).toBe(provider.closest('.ant-form-item')?.querySelector('.ant-form-item-label'));
+  const keyLink = screen.getByRole('link', { name: i18n.t('settings.getKey') });
+  expect(keyLink.getAttribute('href')).toBe('https://platform.deepseek.com/api_keys');
+  expect(keyLink.closest('.ant-form-item-label')).toBe(screen.getByLabelText('API Key').closest('.ant-form-item')?.querySelector('.ant-form-item-label'));
+
+  fireEvent.change(endpoint, { target: { value: 'https://gateway.example/v1' } });
+  expect(screen.queryByRole('link', { name: i18n.t('settings.docs') })).toBeNull();
+  expect(screen.queryByRole('link', { name: i18n.t('settings.getKey') })).toBeNull();
+});
+
 async function openLegacyLink(password: string | null, baseUrlByProvider: Partial<Record<string, string>>) {
   vi.spyOn(window, 'prompt').mockReturnValue(password);
   const config = await compressToBase64(JSON.stringify({

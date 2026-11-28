@@ -8,7 +8,7 @@ import { ArrowLeftOutlined, EditOutlined, DeleteOutlined, PlusOutlined, ImportOu
 import { useSettingsStore } from '../stores/settings';
 import { getAllAdapters, getAdapter, PROVIDER_GROUPS, CUSTOM_ENDPOINTS } from '../adapters/registry';
 import { canDisableThinking, isBinaryThinkingModel, thinkingSelectValue, selectableThinkingLevels } from '../adapters/thinking';
-import { resolveProvider, probeConnection, proxyWouldServe, isProviderConfigured } from '../utils/prompt';
+import { resolveProvider, probeConnection, proxyWouldServe, isProviderConfigured, isOfficialUrl } from '../utils/prompt';
 import { getStorageUsage } from '../utils/storage';
 import { downloadFile } from '../utils/export';
 import { safeHttpUrl } from '../utils/url';
@@ -190,6 +190,11 @@ export function SettingsView() {
   const configured = isProviderConfigured(settings);
   const apiKey = settings.apiKeys[settings.defaultProvider] || '';
   const baseUrl = settings.baseUrlByProvider[settings.defaultProvider] || '';
+  const officialEndpoint = currentAdapter && isOfficialUrl(currentAdapter, baseUrl);
+  const customDocs = CUSTOM_ENDPOINTS.find((ep) => ep.url === settings.customBaseUrl.trim().replace(/\/+$/, ''))?.docs;
+  const docs = settings.defaultProvider === 'llm' ? customDocs : officialEndpoint ? currentAdapter?.docsUrl : undefined;
+  const apiKeyUrl = officialEndpoint ? currentAdapter?.apiKeyUrl : undefined;
+  const defaultModel = currentAdapter?.defaultModel ?? currentAdapter?.models[0]?.id;
   const corsEnabled = !!settings.corsEnabled[settings.defaultProvider] && !relayInert;
 
   useEffect(() => {
@@ -244,23 +249,22 @@ export function SettingsView() {
       <h2 id="settings-connection">{t('settings.connection')}</h2>
       <Form layout="vertical" className="lt-settings-form">
         <div className="lt-settings-fields">
-          <Form.Item label={t('settings.provider')}>
+          <Form.Item label={(
+            <Flex wrap align="baseline" gap={8}>
+              <span>{t('settings.provider')}</span>
+              {docs && <Typography.Link underline href={docs} target="_blank" rel="noreferrer">{t('settings.docs')}</Typography.Link>}
+            </Flex>
+          )}>
             <Select
               aria-label={t('settings.provider')}
               value={settings.defaultProvider}
               onChange={handleProviderChange}
               options={providerOptions}
-              showSearch
-              optionFilterProp="label"
+              showSearch={{ optionFilterProp: ['label', 'value'] }}
             />
           </Form.Item>
           <Form.Item
-            label={
-              <Space>
-                <span>{t('settings.defaultModel')}</span>
-                {currentAdapter?.docsUrl && <a href={currentAdapter.docsUrl} target="_blank" rel="noopener noreferrer">{t('settings.docs')}</a>}
-              </Space>
-            }
+            label={t('settings.defaultModel')}
           >
             <AutoComplete
               aria-label={t('settings.defaultModel')}
@@ -270,25 +274,26 @@ export function SettingsView() {
               options={(currentAdapter?.models || []).map((m) => ({ value: m.id, label: m.name }))}
               allowClear
               // An empty field is not "no model" — resolveProvider falls back to
-              // the first catalogue entry. Show that, so the placeholder names
+              // the provider default. Show that, so the placeholder names
               // what a blank field will actually send.
-              placeholder={currentAdapter?.models[0]?.id || t('settings.customModel')}
+              placeholder={defaultModel || t('settings.customModel')}
               // 搜索匹配模型名(label)或 SKU(value)。
               // ⚠ 「输入恰好是某个已知 SKU 时显示全部」这一条要问的是【输入】,
               // 不是【当前这个选项】—— 曾经写成 `value === q` 逐条判,结果只有
               // 自己那一条通过,而 antd 在唯一选项与输入完全相同时不弹下拉:
               // 选好模型之后再点开【什么都不出来】,9 个型号的服务商看起来只有一个。
-              filterOption={(input, option) => matchesModelQuery(knownModelIds, input, option ?? {})}
+              showSearch={{ filterOption: (input, option) => matchesModelQuery(knownModelIds, input, option ?? {}) }}
+              defaultActiveFirstOption={false}
               // 双行渲染:上行友好名,下行灰色小字 SKU —— 弥合下拉显示("Claude
               // Sonnet 4.6")与落入输入框的值("claude-sonnet-4-6")之间的视觉差。
               // 留空时实际会发的那个型号标上 default，与 placeholder 说的是同一件事。
               optionRender={(option) => {
                 const value = String(option.value ?? '');
                 const label = String(option.label ?? value);
-                const isDefault = value === currentAdapter?.models[0]?.id;
+                const isDefault = value === defaultModel;
                 return (
-                  <div style={{ paddingBlock: 2 }}>
-                    <Flex align="center" gap={6}>
+                  <div style={{ paddingBlock: 2, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                    <Flex wrap align="center" gap={6}>
                       <span style={{ fontWeight: isDefault ? 600 : 500 }}>{label}</span>
                       {isDefault && <Tag style={{ margin: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>default</Tag>}
                     </Flex>
@@ -298,9 +303,40 @@ export function SettingsView() {
                   </div>
                 );
               }}
-            />
+            >
+              <Input spellCheck={false} />
+            </AutoComplete>
           </Form.Item>
         </div>
+        {swappable && (
+          <Form.Item label={t('settings.endpoint')} extra={t('settings.endpointHint')}>
+            {(swappable.endpoints?.length ?? 0) > 1 && (
+              <Flex wrap gap={6} style={{ marginBottom: 8 }}>
+                {swappable.endpoints!.map((ep) => (
+                  <CheckableTag
+                    key={ep.url}
+                    checked={(baseUrl || swappable.baseUrl) === ep.url}
+                    // An empty override follows future changes to the adapter default.
+                    onChange={() => settings.setProviderBaseUrl(
+                      settings.defaultProvider,
+                      ep.url === swappable.baseUrl ? '' : ep.url,
+                    )}
+                    className="lt-chip"
+                  >
+                    {ep.label}
+                  </CheckableTag>
+                ))}
+              </Flex>
+            )}
+            <Input
+              aria-label={t('settings.endpoint')}
+              value={baseUrl}
+              onChange={(e) => settings.setProviderBaseUrl(settings.defaultProvider, e.target.value)}
+              placeholder={swappable.baseUrl}
+              spellCheck={false}
+            />
+          </Form.Item>
+        )}
         {settings.defaultProvider === 'llm' && (
           <Form.Item label="API Base URL" extra={t('settings.customBaseUrlHint')}>
             {/* 起步地址建议（Ollama / LM Studio / LiteLLM / Together / Fireworks…）。
@@ -319,22 +355,18 @@ export function SettingsView() {
                   {ep.label}
                 </CheckableTag>
               ))}
-              {(() => {
-                const docs = CUSTOM_ENDPOINTS.find((ep) => ep.url === settings.customBaseUrl)?.docs;
-                return docs ? (
-                  <Typography.Link href={docs} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12 }}>
-                    {t('settings.docs')}
-                  </Typography.Link>
-                ) : null;
-              })()}
             </div>
-            <Input aria-label="API Base URL" value={settings.customBaseUrl} onChange={(e) => settings.setCustomBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" />
+            <Input aria-label="API Base URL" value={settings.customBaseUrl} onChange={(e) => settings.setCustomBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" spellCheck={false} />
           </Form.Item>
         )}
-        <Form.Item label={<Space wrap>
-          <span>API Key</span>
-          {currentAdapter?.apiKeyUrl && <a href={currentAdapter.apiKeyUrl} target="_blank" rel="noopener noreferrer">{t('settings.getKey')}</a>}
-        </Space>}>
+        <Form.Item
+          label={(
+            <Flex wrap align="baseline" gap={8}>
+              <span>API Key</span>
+              {apiKeyUrl && <Typography.Link underline href={apiKeyUrl} target="_blank" rel="noreferrer">{t('settings.getKey')}</Typography.Link>}
+            </Flex>
+          )}
+        >
           <Input.Password
             aria-label="API Key"
             autoComplete="off"
@@ -390,36 +422,6 @@ export function SettingsView() {
         <details className="lt-settings-advanced">
           <summary><DownOutlined /> {t('settings.advancedConnection')}</summary>
           <div className="lt-settings-advanced-body">
-            {swappable && (
-              <Form.Item label={t('settings.endpoint')} extra={t('settings.endpointHint')}>
-                {(swappable.endpoints?.length ?? 0) > 1 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                    {swappable.endpoints!.map((ep) => (
-                      <CheckableTag
-                        key={ep.url}
-                        checked={(settings.baseUrlByProvider[settings.defaultProvider] || swappable.baseUrl) === ep.url}
-                        // Selecting the adapter's own default stores '' rather than
-                        // the URL, so a later change to that default is picked up
-                        // instead of being pinned by a stale copy.
-                        onChange={() => settings.setProviderBaseUrl(
-                          settings.defaultProvider,
-                          ep.url === swappable.baseUrl ? '' : ep.url,
-                        )}
-                        className="lt-chip"
-                      >
-                        {ep.label}
-                      </CheckableTag>
-                    ))}
-                  </div>
-                )}
-                <Input
-                  aria-label={t('settings.endpoint')}
-                  value={baseUrl}
-                  onChange={(e) => settings.setProviderBaseUrl(settings.defaultProvider, e.target.value)}
-                  placeholder={swappable.baseUrl}
-                />
-              </Form.Item>
-            )}
             {settings.defaultProvider !== 'llm' && (
               <div style={{ marginBottom: 24 }}>
                 <Flex justify="space-between" align="center" gap={16} style={{ marginBottom: 4 }}>

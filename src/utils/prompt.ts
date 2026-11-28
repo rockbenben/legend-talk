@@ -103,7 +103,7 @@ export async function probeConnection(
 export const DEFAULT_CORS_PROXY = 'https://cors.api2026.workers.dev';
 
 /** 这个地址【是不是官方地址】—— 适配器自己的默认地址，或它列出的官方变体之一。 */
-function isOfficialUrl(adapter: LLMAdapter, url: string | undefined): boolean {
+export function isOfficialUrl(adapter: LLMAdapter, url: string | undefined): boolean {
   const u = url?.trim().replace(/\/+$/, '');
   if (!u) return true; // 留空 = 用官方默认
   if (u === adapter.baseUrl?.replace(/\/+$/, '')) return true;

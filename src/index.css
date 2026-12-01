@@ -1379,6 +1379,7 @@ html[dir="rtl"] :is(.lt-caps, .lt-speech-meta, .lt-chair-label, .lt-synthesis-he
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* A nonzero duration activates the default "all" for popup positioning too. */
+    transition: none !important;
   }
 }

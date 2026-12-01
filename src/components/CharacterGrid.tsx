@@ -54,6 +54,7 @@ export function CharacterGrid({
   const [showAll, setShowAll] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const favoriteCharacters = useSettingsStore((s) => s.favoriteCharacters);
+  const favorites = new Set(favoriteCharacters);
   const toggleFavorite = useSettingsStore((s) => s.toggleFavorite);
 
   const query = search.trim().toLowerCase();
@@ -62,14 +63,14 @@ export function CharacterGrid({
   );
   const filtered = matches.filter((c) => {
     if (category === 'all') return true;
-    if (category === 'favorites') return favoriteCharacters.includes(c.id);
+    if (category === 'favorites') return favorites.has(c.id);
     return c.domain.includes(category);
   });
   const canCreateFromSearch = Boolean(query) && matches.length === 0;
 
-  const sorted = [...filtered].sort((a, b) => {
-    const aFav = favoriteCharacters.includes(a.id) ? 0 : 1;
-    const bFav = favoriteCharacters.includes(b.id) ? 0 : 1;
+  const sorted = filtered.sort((a, b) => {
+    const aFav = favorites.has(a.id) ? 0 : 1;
+    const bFav = favorites.has(b.id) ? 0 : 1;
     if (aFav !== bFav) return aFav - bFav;
     const aCustom = a.domain.includes('custom') ? 0 : 1;
     const bCustom = b.domain.includes('custom') ? 0 : 1;
@@ -131,7 +132,7 @@ export function CharacterGrid({
             {t('chat.createCharacter')}
           </Button>
         </div>
-        <div className="lt-category-pills" role="tablist" aria-label={t('home.categoryLabel')}>
+        <div className="lt-category-pills" role="group" aria-label={t('home.categoryLabel')}>
           {categories.map((value) => {
             const active = category === value;
             const label =
@@ -144,8 +145,7 @@ export function CharacterGrid({
               <button
                 key={value}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 className="lt-category-pill"
                 data-active={active}
                 onClick={() => { setCategory(value); setShowAll(false); }}
@@ -166,7 +166,7 @@ export function CharacterGrid({
             onStartChat={onStartChat}
             onSelect={onSelect}
             selected={selectedIds.includes(c.id)}
-            isFavorite={favoriteCharacters.includes(c.id)}
+            isFavorite={favorites.has(c.id)}
             onToggleFavorite={toggleFavorite}
           />
         ))}

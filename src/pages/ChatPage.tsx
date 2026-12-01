@@ -1,5 +1,5 @@
 import { useLangPath } from '../hooks/useLangPath';
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Input, Button, Alert, App, Drawer } from 'antd';
@@ -14,7 +14,6 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { ConversationList } from '../components/ConversationList';
-import { ChatView } from '../components/ChatView';
 import { CharacterGrid } from '../components/CharacterGrid';
 import { Avatar } from '../components/Avatar';
 import { useConversationStore } from '../stores/conversations';
@@ -29,6 +28,7 @@ import type { WorkspaceOutletContext } from '../components/Layout';
 import type { Character } from '../types';
 
 const MAX_PARTICIPANTS = 10;
+const ChatView = lazy(() => import('../components/ChatView').then((m) => ({ default: m.ChatView })));
 const STARTER_TEMPLATE_IDS = ['philosophy-debate', 'business-strategy', 'ai-tech', 'psychology-insights'] as const;
 const DISCOVERY_CATEGORIES = ['philosophy', 'technology', 'business', 'psychology', 'science', 'strategy', 'history', 'literature'] as const;
 
@@ -42,7 +42,7 @@ export function ChatPage() {
   const closeHistory = outlet?.closeHistory ?? (() => {});
   const openQuickModel = outlet?.openQuickModel;
   const { message } = App.useApp();
-  const conversations = useConversationStore((s) => s.conversations);
+  const hasConversations = useConversationStore((s) => s.conversations.length > 0);
   const createConversation = useConversationStore((s) => s.createConversation);
   // ⚠ 判据只有一份（prompt.ts）—— 见 ChatView 同处的说明。
   const isConfigured = useSettingsStore(isProviderConfigured);
@@ -88,11 +88,9 @@ export function ChatPage() {
     navigate(lp(`/chat/${convId}`), { replace: true });
   }, [id, charsParam, categoryParam, createConversation, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const conversation = useConversationStore((s) =>
-    id ? s.conversations.find((c) => c.id === id) : undefined,
+  const activeId = useConversationStore((s) =>
+    id && s.conversations.some((c) => c.id === id) ? id : undefined,
   );
-
-  const validId = id && conversation ? id : undefined;
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [topicInput, setTopicInput] = useState('');
@@ -184,14 +182,16 @@ export function ChatPage() {
   return (
     <div className="lt-workspace">
       <ConversationList
-        activeId={validId}
+        activeId={activeId}
         mobileOpen={historyOpen}
         onCloseMobile={closeHistory}
-        defaultCollapsed={conversations.length === 0 && !validId}
+        defaultCollapsed={!hasConversations}
       />
       <div className="lt-workspace-content">
-        {validId ? (
-          <ChatView conversationId={validId} />
+        {activeId ? (
+          <Suspense fallback={null}>
+            <ChatView conversationId={activeId} />
+          </Suspense>
         ) : (
           <div className="lt-home-scroll">
             <div className="lt-home" style={WIDE_COLUMN}>

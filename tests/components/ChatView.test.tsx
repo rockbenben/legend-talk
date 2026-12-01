@@ -310,6 +310,26 @@ describe('ChatView — roundtable recovery', () => {
 });
 
 describe('ChatView — sharing', () => {
+  it('copies a long link when the relay returns no short link ID', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const store = useConversationStore.getState();
+      const id = store.createConversation('single', ['socrates']);
+      store.addMessage(id, 'user', 'Share me', undefined);
+      useSettingsStore.getState().setCorsProxy('https://relay-invalid.example');
+      renderChat(id);
+      fireEvent.click(screen.getByRole('button', { name: /share chat/i }));
+      await screen.findByRole('button', { name: /copied/i });
+      expect(writeText.mock.calls[0][0].split('#/shared/')[1]).toMatch(/^[\w-]+$/);
+      expect(localStorage.getItem('legend-talk-short-links')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('asks each relay for its own ID when the relay changes', async () => {
     vi.stubGlobal('crypto', webcrypto);
     const fetchShortId = vi.fn()

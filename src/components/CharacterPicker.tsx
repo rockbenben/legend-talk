@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Input, Button, Tag, Typography, Space } from 'antd';
-
-const { CheckableTag } = Tag;
+import { Modal, Input, Button, Typography, Space } from 'antd';
 import { StarFilled } from '@ant-design/icons';
 import { presetCharacters } from '../characters/presets';
 import { generateCharacter } from '../characters/generator';
@@ -25,24 +23,26 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const favoriteCharacters = useSettingsStore((s) => s.favoriteCharacters);
+  const favorites = new Set(favoriteCharacters);
+  const excluded = new Set(excludeIds);
+  const query = search.toLowerCase();
 
   const filtered = presetCharacters.filter((c) => {
-    if (excludeIds.includes(c.id)) return false;
+    if (excluded.has(c.id)) return false;
     if (category !== 'all' && !c.domain.includes(category)) return false;
-    if (search) {
-      const q = search.toLowerCase();
+    if (query) {
       const name = t(`characters.${c.id}.name`).toLowerCase();
       const era = t(`characters.${c.id}.era`, { defaultValue: '' }).toLowerCase();
       const domainEn = c.domain.join(' ').toLowerCase();
       const domainLocalized = c.domain.map((d) => t(`home.categories.${d}`, { defaultValue: '' }).toLowerCase()).join(' ');
-      return name.includes(q) || c.id.includes(q) || era.includes(q) || domainEn.includes(q) || domainLocalized.includes(q);
+      return name.includes(query) || c.id.includes(query) || era.includes(query) || domainEn.includes(query) || domainLocalized.includes(query);
     }
     return true;
   });
 
-  const sorted = [...filtered].sort((a, b) => {
-    const aFav = favoriteCharacters.includes(a.id) ? 0 : 1;
-    const bFav = favoriteCharacters.includes(b.id) ? 0 : 1;
+  const sorted = filtered.sort((a, b) => {
+    const aFav = favorites.has(a.id) ? 0 : 1;
+    const bFav = favorites.has(b.id) ? 0 : 1;
     return aFav - bFav;
   });
 
@@ -87,16 +87,18 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
           aria-label={t('home.search')}
           placeholder={t('home.search')}
         />
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, width: '100%' }}>
+        <div role="group" aria-label={t('home.categoryLabel')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, width: '100%' }}>
           {CATEGORIES.map((c) => (
-            <CheckableTag
+            <button
               key={c}
-              checked={category === c}
-              onChange={() => setCategory(c)}
-              className="lt-chip"
+              type="button"
+              aria-pressed={category === c}
+              onClick={() => setCategory(c)}
+              className="lt-category-pill"
+              data-active={category === c}
             >
               {t(`home.categories.${c}`)}
-            </CheckableTag>
+            </button>
           ))}
         </div>
       </Space>
@@ -125,7 +127,7 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
                 <br />
                 <Text type="secondary" style={{ fontSize: 12 }}>{t(`characters.${char.id}.era`)}</Text>
               </span>
-              {favoriteCharacters.includes(char.id) && <StarFilled style={{ color: 'var(--lt-madder)' }} />}
+              {favorites.has(char.id) && <StarFilled style={{ color: 'var(--lt-madder)' }} />}
             </button>
           ))
         )}

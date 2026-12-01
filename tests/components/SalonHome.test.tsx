@@ -73,15 +73,19 @@ it('opens the requested registry category even if it was requested last time', a
   fireEvent.click(openPhilosophy);
 
   const drawer = within(await screen.findByRole('dialog'));
-  expect(drawer.getByRole('tab', { name: category, selected: true })).toBeInTheDocument();
-  fireEvent.click(drawer.getByRole('tab', { name: i18n.t('home.categories.science') }));
+  expect(drawer.getByRole('button', { name: category, pressed: true })).toBeInTheDocument();
+  fireEvent.click(drawer.getByRole('button', { name: i18n.t('home.categories.science') }));
   fireEvent.click(drawer.getByRole('button', { name: 'Close' }));
   fireEvent.click(openPhilosophy);
 
-  expect(drawer.getByRole('tab', { name: category, selected: true })).toBeInTheDocument();
+  expect(drawer.getByRole('button', { name: category, pressed: true })).toBeInTheDocument();
 });
 
 describe('Unified Home Composer', () => {
+  beforeAll(async () => {
+    await import('../../src/components/ChatView');
+  });
+
   it.each(['random', 'template'])('consumes the topic when starting from %s', async (entry) => {
     renderApp();
     const topic = 'What has changed?';

@@ -536,25 +536,26 @@ export function ChatView({ conversationId }: ChatViewProps) {
         if (cache[hashKey]) {
           url = `${origin}#/shared/s:${proxyTag}:${cache[hashKey]}`;
         } else {
+          let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
           try {
-            const ac = new AbortController();
-            const timer = setTimeout(() => ac.abort(), 3000);
-            const res = await fetch(`${corsProxy}/shorten`, { method: 'POST', body: base64, signal: ac.signal });
-            clearTimeout(timer);
-            if (res.ok) {
-              const { id } = await res.json();
-              cache[hashKey] = id;
-              const keys = Object.keys(cache);
-              if (keys.length > 200) { for (const k of keys.slice(0, keys.length - 200)) delete cache[k]; }
-              try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch { /* ok */ }
-              url = `${origin}#/shared/s:${proxyTag}:${id}`;
-            } else {
-              noShortList.push(corsProxy);
-              try { sessionStorage.setItem(noShortKey, JSON.stringify(noShortList)); } catch { /* ok */ }
-            }
+            // Older WebViews still need the same deadline through the JSON body.
+            const fallback = typeof AbortSignal.timeout === 'function' ? undefined : new AbortController();
+            if (fallback) fallbackTimer = setTimeout(() => fallback.abort(), 3000);
+            const signal = fallback?.signal ?? AbortSignal.timeout(3000);
+            const res = await fetch(`${corsProxy}/shorten`, { method: 'POST', body: base64, signal });
+            if (!res.ok) throw new Error('Short link unavailable');
+            const { id } = await res.json();
+            if (typeof id !== 'string' || !id.trim()) throw new Error('Missing short link ID');
+            cache[hashKey] = id;
+            const keys = Object.keys(cache);
+            if (keys.length > 200) { for (const k of keys.slice(0, keys.length - 200)) delete cache[k]; }
+            try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch { /* ok */ }
+            url = `${origin}#/shared/s:${proxyTag}:${id}`;
           } catch {
             noShortList.push(corsProxy);
             try { sessionStorage.setItem(noShortKey, JSON.stringify(noShortList)); } catch { /* ok */ }
+          } finally {
+            clearTimeout(fallbackTimer);
           }
         }
       }

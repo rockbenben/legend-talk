@@ -25,9 +25,9 @@ async function run(model: string, thinkingLevel?: ThinkingLevel, messages = [{ r
 
 describe('GeminiAdapter', () => {
   it('走原生接口而不是 OpenAI 兼容层，认证用 x-goog-api-key 头', async () => {
-    const { url, headers } = await run('gemini-3.8-flash');
+    const { url, headers } = await run('gemini-4-hydrogen');
     expect(url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse',
     );
     // 兼容层的痕迹一个都不该有
     expect(url).not.toContain('/openai');
@@ -38,25 +38,25 @@ describe('GeminiAdapter', () => {
   });
 
   it('拼接全部 text part，并跳过 thought part', async () => {
-    const { text } = await run('gemini-3.8-flash');
+    const { text } = await run('gemini-4-hydrogen');
     expect(text).toBe('ab');
   });
 
   it('system 走 systemInstruction；没有 system 时整个字段省略（空 text 会 400）', async () => {
-    const withSys = await run('gemini-3.8-flash', 'off', [
+    const withSys = await run('gemini-4-hydrogen', 'off', [
       { role: 'system', content: 'S' } as never,
       { role: 'user', content: 'hi' },
     ]);
     expect(withSys.body.systemInstruction).toEqual({ parts: [{ text: 'S' }] });
     expect(withSys.body.contents).toEqual([{ role: 'user', parts: [{ text: 'hi' }] }]);
 
-    const noSys = await run('gemini-3.8-flash');
+    const noSys = await run('gemini-4-hydrogen');
     expect('systemInstruction' in noSys.body).toBe(false);
   });
 
-  it('关闭态发该 SKU 的最低档，而不是省略 —— Gemini 3 没有关闭开关', async () => {
+  it('关闭态发送该 SKU 的最低档', async () => {
     // 省略会落到服务端默认档位，用户点了「关」反而按中档计费
-    const { body } = await run('gemini-3.8-flash', 'off');
+    const { body } = await run('gemini-4-hydrogen', 'off');
     expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
     // 3.5 系多一档 minimal，最低档就不同
     const lite = await run('gemini-3.5-flash-lite', 'off');
@@ -64,9 +64,8 @@ describe('GeminiAdapter', () => {
   });
 
   it('该 SKU 不收的档位降到不高于所选的最高档 —— 发枚举外的值是确定性 400', async () => {
-    // 3.7-flash 只收 low/medium/high，没有 minimal
-    expect((await run('gemini-3.8-flash', 'high')).body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'high' });
-    expect((await run('gemini-3.5-flash', 'medium')).body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
+    expect((await run('gemini-4-hydrogen', 'high')).body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'high' });
+    expect((await run('gemini-3.5-flash-lite', 'medium')).body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
   });
 
   it('用户手填的未列出 SKU 退到 provider 级档位 —— 与上游的 custom 分支一致', async () => {
@@ -78,14 +77,13 @@ describe('GeminiAdapter', () => {
     });
   });
 
-  it('不发 temperature —— Gemini 3.x 官方建议用默认值', async () => {
-    const { body } = await run('gemini-3.8-flash', 'high');
+  it('保留服务端默认的 temperature', async () => {
+    const { body } = await run('gemini-4-hydrogen', 'high');
     expect(body.generationConfig.temperature).toBeUndefined();
   });
 
   it('模型清单与链接取自目录，不再手抄', async () => {
-    expect(adapter.models.length).toBeGreaterThan(0);
-    expect(adapter.models.some((m) => m.id === 'gemini-3.8-flash')).toBe(true);
+    expect(adapter.models.map(({ id }) => id)).toEqual(findProvider('gemini')?.models.map(({ id }) => id));
     // docs 链接随上游目录走：2026-11-11 Google 文档从 ai.google.dev 迁到
     // aistudio.google.com，写死域名会让这条「不再手抄」的测试自己先挂掉。
     // 断言「等于目录里那条」才是这条测试真正要守的不变量。

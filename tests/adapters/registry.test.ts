@@ -261,13 +261,13 @@ describe('adapter.defaultModel（目录开箱默认）', () => {
     }
   });
   it('the defaults users actually land on are the curated tier, not the first row', () => {
-    // 首行≠默认的家是有意为之：claude 首行 opus、tokenhub 首行 preview、moonshot 首行 pro。
-    // 取几个已知错位点，防止哪天有人"顺手"把 models[0] 当默认回去。
+    // Claude 和 Gemini 的首行与默认款不同，显式验证目录的推荐项。
     const probe = (id: string) => getAllAdapters().find((a) => a.id === id);
     expect(probe('claude')?.defaultModel).toBe('claude-sonnet-5-5');
     expect(probe('claude')?.models[0]?.id).toBe('claude-opus-5-5');
-    expect(probe('tokenhub')?.defaultModel).toBe('hy3');
-    expect(probe('moonshot')?.defaultModel).toBe('kimi-k3');
-    expect(probe('moonshot')?.models[0]?.id).toBe('kimi-k3.1-pro');
+    expect(probe('gemini')?.defaultModel).toBe('gemini-4-hydrogen');
+    expect(probe('gemini')?.models[0]?.id).toBe('gemini-4-carbon');
+    expect(probe('tokenhub')?.defaultModel).toBe('hy4-flash');
+    expect(probe('moonshot')?.defaultModel).toBe('kimi-k3.1-pro');
   });
 });

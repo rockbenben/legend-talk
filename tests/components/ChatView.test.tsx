@@ -1,7 +1,8 @@
-import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { webcrypto } from 'node:crypto';
 import { MemoryRouter } from 'react-router-dom';
 import { App as AntApp } from 'antd';
+import { VirtuosoMockContext } from 'react-virtuoso';
 import { ChatView } from '../../src/components/ChatView';
 import { useConversationStore } from '../../src/stores/conversations';
 import { useSettingsStore } from '../../src/stores/settings';
@@ -37,6 +38,28 @@ function renderChat(convId: string) {
     </MemoryRouter>,
   );
 }
+
+it('numbers round navigation and transcript consistently after a chair intervention in a stopped round', () => {
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'confucius']);
+  store.addMessage(id, 'user', 'Topic', undefined);
+  store.addMessage(id, 'character', 'Opening speech', 'socrates');
+  store.addMessage(id, 'user', 'Chair intervention', undefined);
+  store.addMessage(id, 'character', 'Focus card', '__focus__');
+  store.addMessage(id, 'character', 'Speech after restart', 'confucius');
+
+  const { container } = render(
+    <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 50 }}>
+      <MemoryRouter><AntApp><ChatView conversationId={id} /></AntApp></MemoryRouter>
+    </VirtuosoMockContext.Provider>,
+  );
+  const navigation = screen.getByRole('navigation', { name: i18n.t('roundtable.rounds') });
+  const labels = within(navigation).getAllByRole('button').map((button) => button.textContent);
+  const markers = Array.from(container.querySelectorAll('.lt-round-marker'), (marker) => marker.textContent);
+
+  expect(labels).toEqual(['Round 1', 'Round 2']);
+  expect(markers).toEqual(labels);
+});
 
 describe('ChatView — a panel that could not be assembled', () => {
   it('does not leave the conversation spinning on “Matching…” after the user dismisses the error', async () => {

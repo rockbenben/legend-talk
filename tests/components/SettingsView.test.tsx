@@ -57,6 +57,21 @@ it('links to provider resources beside the provider and key labels', () => {
   expect(screen.queryByRole('link', { name: i18n.t('settings.getKey') })).toBeNull();
 });
 
+it('keeps advanced settings open while replacing a provider endpoint', () => {
+  const settings = useSettingsStore.getState();
+  settings.setProviderBaseUrl('deepseek', 'https://old.example/v1');
+  settings.setCorsEnabled('deepseek', false);
+  render(<MemoryRouter><AntApp><SettingsView /></AntApp></MemoryRouter>);
+
+  const endpoint = screen.getByLabelText(i18n.t('settings.endpoint'));
+  const disclosure = endpoint.closest('details');
+  expect(disclosure?.open).toBe(true);
+  fireEvent.change(endpoint, { target: { value: '' } });
+  expect(disclosure?.open).toBe(true);
+  fireEvent.change(endpoint, { target: { value: 'https://new.example/v1' } });
+  expect(useSettingsStore.getState().baseUrlByProvider.deepseek).toBe('https://new.example/v1');
+});
+
 async function openLegacyLink(password: string | null, baseUrlByProvider: Partial<Record<string, string>>) {
   vi.spyOn(window, 'prompt').mockReturnValue(password);
   const config = await compressToBase64(JSON.stringify({

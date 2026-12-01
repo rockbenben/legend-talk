@@ -92,9 +92,9 @@ describe('settingsStore', () => {
       expect(s().defaultModel).toBe('claude-sonnet-5');
     });
 
-    it('falls back to the first catalog model on first visit to a provider', () => {
+    it('uses the catalog default on first visit to a provider', () => {
       useSettingsStore.getState().setDefaultProvider('zhipu');
-      expect(useSettingsStore.getState().defaultModel).toBe('glm-5.3');
+      expect(useSettingsStore.getState().defaultModel).toBe('glm-5.3-flash');
     });
 
     it('snapshots legacy active model even if it was never set through the setter', () => {

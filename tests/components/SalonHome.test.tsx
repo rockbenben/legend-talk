@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '../../src/components/Layout';
@@ -46,6 +46,21 @@ describe('Masthead QuickModelDrawer', () => {
     const provider = useSettingsStore.getState().defaultProvider;
     expect(useSettingsStore.getState().apiKeys[provider]).toBe('sk-quick-test');
   });
+});
+
+it('opens the requested registry category even if it was requested last time', async () => {
+  renderApp();
+  const category = i18n.t('home.categories.philosophy');
+  const openPhilosophy = screen.getByRole('button', { name: category });
+  fireEvent.click(openPhilosophy);
+
+  const drawer = within(await screen.findByRole('dialog'));
+  expect(drawer.getByRole('tab', { name: category, selected: true })).toBeInTheDocument();
+  fireEvent.click(drawer.getByRole('tab', { name: i18n.t('home.categories.science') }));
+  fireEvent.click(drawer.getByRole('button', { name: 'Close' }));
+  fireEvent.click(openPhilosophy);
+
+  expect(drawer.getByRole('tab', { name: category, selected: true })).toBeInTheDocument();
 });
 
 describe('Unified Home Composer', () => {

@@ -1,5 +1,5 @@
 import { useLangPath } from '../hooks/useLangPath';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input, Button, App } from 'antd';
 import { PlusOutlined, LinkOutlined, SearchOutlined, StarFilled } from '@ant-design/icons';
@@ -55,11 +55,6 @@ export function CharacterGrid({
   const [showEditor, setShowEditor] = useState(false);
   const favoriteCharacters = useSettingsStore((s) => s.favoriteCharacters);
   const toggleFavorite = useSettingsStore((s) => s.toggleFavorite);
-
-  useEffect(() => {
-    setCategory(initialCategory);
-    setShowAll(false);
-  }, [initialCategory]);
 
   const query = search.trim().toLowerCase();
   const matches = presetCharacters.filter((c) =>

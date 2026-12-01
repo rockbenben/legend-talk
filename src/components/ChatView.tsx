@@ -389,9 +389,23 @@ export function ChatView({ conversationId }: ChatViewProps) {
     else singleChat.sendMessage(conversationId, initialMessage);
   }, [conversationId, initialMessage, conversation]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isMulti = (conversation?.characters.length ?? 0) > 1;
+  const messages = conversation?.messages;
+  const roundOpeners = useMemo(() => {
+    const openers = new Map<number, number>();
+    if (!isMulti || !messages) return openers;
+    messages.forEach((msg, index) => {
+      const previous = messages[index - 1];
+      if (msg.role === 'character' && msg.characterId && !msg.characterId.startsWith('__')
+        && (previous?.characterId === '__moderator__' || previous?.role === 'user' || previous?.characterId === '__focus__')) {
+        openers.set(index, openers.size + 1);
+      }
+    });
+    return openers;
+  }, [isMulti, messages]);
+
   if (!conversation) return null;
 
-  const isMulti = conversation.characters.length > 1;
   const { isGenerating, error } = isMulti ? roundtable : singleChat;
   const stopGenerating = isMulti ? roundtable.stop : singleChat.stop;
   const isWorking = isGenerating || isSummarizing;
@@ -571,39 +585,14 @@ export function ChatView({ conversationId }: ChatViewProps) {
 
   const speakerChar = roundtable.currentSpeaker ? charMap.get(roundtable.currentSpeaker) ?? null : null;
 
-  const roundOpeners = useMemo(() => {
-    if (!isMulti) return [];
-    const list: { roundNo: number; index: number }[] = [];
-    let currentRound = 0;
-    conversation.messages.forEach((msg, idx) => {
-      const prevMsg = idx > 0 ? conversation.messages[idx - 1] : null;
-      const opens = msg.role === 'character' && msg.characterId && !msg.characterId.startsWith('__')
-        && (prevMsg?.characterId === '__moderator__' || prevMsg?.role === 'user' || prevMsg?.characterId === '__focus__');
-      if (opens) {
-        currentRound += 1;
-        list.push({ roundNo: currentRound, index: idx });
-      }
-    });
-    return list;
-  }, [isMulti, conversation.messages]);
-
   // Single-item renderer for Virtuoso. Lives inside the component so it closes
   // over editing state, conversation data, and handlers. Every item must render
   // with a non-zero size (Virtuoso errors on zero-sized elements) — the empty
   // trailing stub during streaming renders as a 1px spacer, never null.
   const renderMessage = (idx: number, msg: Message): React.ReactNode => {
     const msgChar = msg.characterId ? charMap.get(msg.characterId) : undefined;
-    const prevMsg = idx > 0 ? conversation.messages[idx - 1] : null;
-    // A character speech right after a moderator synthesis opens a new round —
-    // typeset a「第 N 轮」rule like the printed proceedings. The FIRST round
-    // opens after the topic (or the focus card that absorbed it) — a chaptered
-    // document numbers its opening chapter too, so the rule is not reserved
-    // for round ≥ 2.
-    const showRoundRule = isMulti && msg.role === 'character' && msg.characterId && !msg.characterId.startsWith('__')
-      && (prevMsg?.characterId === '__moderator__' || prevMsg?.role === 'user' || prevMsg?.characterId === '__focus__');
-    const roundNo = showRoundRule
-      ? conversation.messages.slice(0, idx).filter((m) => m.characterId === '__moderator__').length + 1
-      : 0;
+    const prevMsg = conversation.messages[idx - 1];
+    const roundNo = roundOpeners.get(idx);
     // Hide the trailing empty message while it streams in — but give Virtuoso a
     // measurable 1px box: returning null produces zero-sized items, which the
     // library flags as an error on every flush and which destabilises scroll math.
@@ -653,7 +642,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
 
     return (
       <div>
-        {showRoundRule && (
+        {roundNo !== undefined && (
           <h2 className="lt-round-marker">{t('roundtable.roundLabel', { n: roundNo })}</h2>
         )}
         <div className="group">
@@ -832,9 +821,9 @@ export function ChatView({ conversationId }: ChatViewProps) {
               updateCharacters(conversationId, conversation.characters.filter((id) => id !== charId));
             }}
           />
-          {roundOpeners.length >= 2 && (
+          {roundOpeners.size >= 2 && (
             <nav className="lt-round-jump" aria-label={t('roundtable.rounds')}>
-              {roundOpeners.map(({ roundNo, index }) => (
+              {Array.from(roundOpeners, ([index, roundNo]) => (
                 <button
                   key={`${roundNo}-${index}`}
                   type="button"

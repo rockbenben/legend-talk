@@ -97,11 +97,11 @@ export function ChatPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [topicInput, setTopicInput] = useState('');
   const [registryOpen, setRegistryOpen] = useState(false);
-  const [drawerCategory, setDrawerCategory] = useState('all');
+  const [registryRequest, setRegistryRequest] = useState({ category: 'all', key: 0 });
   const topicInputRef = useRef<TextAreaRef>(null);
 
   const openRegistry = (category = 'all') => {
-    setDrawerCategory(category);
+    setRegistryRequest((request) => ({ category, key: request.key + 1 }));
     setRegistryOpen(true);
   };
 
@@ -534,8 +534,9 @@ export function ChatPage() {
         }
       >
         <CharacterGrid
+          key={registryRequest.key}
           inDrawer
-          initialCategory={drawerCategory}
+          initialCategory={registryRequest.category}
           onStartChat={handleStartChat}
           onSelect={handleSelect}
           selectedIds={selectedIds}

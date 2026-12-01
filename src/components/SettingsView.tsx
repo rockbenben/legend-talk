@@ -196,6 +196,7 @@ export function SettingsView() {
   const apiKeyUrl = officialEndpoint ? currentAdapter?.apiKeyUrl : undefined;
   const defaultModel = currentAdapter?.defaultModel ?? currentAdapter?.models[0]?.id;
   const corsEnabled = !!settings.corsEnabled[settings.defaultProvider] && !relayInert;
+  const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(baseUrl) || corsEnabled);
 
   useEffect(() => {
     setConnectionResult(null);
@@ -400,7 +401,11 @@ export function SettingsView() {
             </Button>
           )}
         </div>
-        <details className="lt-settings-advanced" open={Boolean(baseUrl) || corsEnabled}>
+        <details
+          className="lt-settings-advanced"
+          open={advancedOpen}
+          onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+        >
           <summary><DownOutlined /> {t('settings.advancedConnection')}</summary>
           <div className="lt-settings-advanced-body">
             {swappable && (

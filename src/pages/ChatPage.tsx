@@ -105,6 +105,16 @@ export function ChatPage() {
     setRegistryOpen(true);
   };
 
+  const startRoundtable = (charIds: string[], template?: { id: string; name: string }) => {
+    const topic = topicInput.trim();
+    const title = topic ? [...topic].slice(0, 29).join('') : template?.name;
+    const convId = createConversation('roundtable', charIds, title, template?.id);
+    setSelectedIds([]);
+    setTopicInput('');
+    setRegistryOpen(false);
+    navigate(lp(`/chat/${convId}`), topic ? { state: { initialMessage: topic } } : undefined);
+  };
+
   const handleComposerSubmit = () => {
     const topic = topicInput.trim();
     if (!topic && selectedIds.length === 0) return;
@@ -124,11 +134,7 @@ export function ChatPage() {
       return;
     }
 
-    const title = topic ? [...topic].slice(0, 29).join('') : undefined;
-    const convId = createConversation('roundtable', selectedIds, title);
-    setSelectedIds([]);
-    setTopicInput('');
-    navigate(lp(`/chat/${convId}`), topic ? { state: { initialMessage: topic } } : undefined);
+    startRoundtable(selectedIds);
   };
 
   const handleStartChat = (character: Character) => {
@@ -151,17 +157,6 @@ export function ChatPage() {
     );
   };
 
-  const startRoundtable = () => {
-    if (selectedIds.length < 2) return;
-    const topic = topicInput.trim();
-    const title = topic ? [...topic].slice(0, 29).join('') : undefined;
-    const convId = createConversation('roundtable', selectedIds, title);
-    setSelectedIds([]);
-    setTopicInput('');
-    setRegistryOpen(false);
-    navigate(lp(`/chat/${convId}`), topic ? { state: { initialMessage: topic } } : undefined);
-  };
-
   const copyLineupLink = async () => {
     const url = `${window.location.origin}${window.location.pathname}#${lp('/chat')}?chars=${selectedIds.join(',')}`;
     try {
@@ -178,7 +173,7 @@ export function ChatPage() {
   }).filter((q): q is string => Boolean(q));
 
   const submitLabel =
-    selectedIds.length === 1 && !topicInput.trim()
+    selectedIds.length === 1
       ? t('home.startChat')
       : selectedIds.length >= 2
         ? t('roundtable.start')
@@ -375,11 +370,7 @@ export function ChatPage() {
                         const charIds = Array.from({ length: 5 }, () =>
                           pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id,
                         );
-                        const topic = topicInput.trim();
-                        navigate(
-                          lp(`/chat/${createConversation('roundtable', charIds, topic ? [...topic].slice(0, 29).join('') : undefined)}`),
-                          topic ? { state: { initialMessage: topic } } : undefined,
-                        );
+                        startRoundtable(charIds);
                       }}
                     >
                       {t('home.randomRoundtable')}
@@ -400,19 +391,7 @@ export function ChatPage() {
                         type="button"
                         className="lt-template"
                         key={tpl.id}
-                        onClick={() => {
-                          const topic = topicInput.trim();
-                          const convId = createConversation(
-                            'roundtable',
-                            tpl.characters,
-                            topic ? [...topic].slice(0, 29).join('') : name,
-                            tpl.id,
-                          );
-                          navigate(
-                            lp(`/chat/${convId}`),
-                            topic ? { state: { initialMessage: topic } } : undefined,
-                          );
-                        }}
+                        onClick={() => startRoundtable(tpl.characters, { id: tpl.id, name })}
                       >
                         <div className="lt-template-top">
                           <span className="lt-avatar-stack" aria-hidden="true">
@@ -524,7 +503,7 @@ export function ChatPage() {
                   {t('roundtable.doneSelecting')}
                 </Button>
                 {selectedIds.length >= 2 && (
-                  <Button className="lt-main-action" type="primary" onClick={startRoundtable}>
+                  <Button className="lt-main-action" type="primary" onClick={() => startRoundtable(selectedIds)}>
                     {t('roundtable.start')}
                   </Button>
                 )}

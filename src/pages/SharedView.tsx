@@ -9,6 +9,7 @@ import { Avatar } from '../components/Avatar';
 import { presetCharacters } from '../characters/presets';
 import { decompressFromBase64 } from '../utils/compress';
 import { COLUMN } from '../utils/layout';
+import { getRoundOpeners } from '../utils/roundtable';
 import { useSettingsStore } from '../stores/settings';
 
 interface SharedMessage {
@@ -127,7 +128,7 @@ export function SharedView() {
     || characters.map((c) => t(`characters.${c.id}.name`)).join(', ')
     || t('shared.title');
 
-  let round = 1;
+  const roundOpeners = getRoundOpeners(isMulti ? shared.messages : undefined);
 
   return (
     <div className="lt-public-scroll">
@@ -148,10 +149,7 @@ export function SharedView() {
         </header>
         {shared.messages.map((msg, idx) => {
           const msgChar = msg.characterId ? presetCharacters.find((c) => c.id === msg.characterId) : undefined;
-          const prev = shared.messages[idx - 1];
-          const opensRound = isMulti && msg.role === 'character' && typeof msg.characterId === 'string' && !msg.characterId.startsWith('__') &&
-            (!prev || prev.role === 'user' || prev.characterId === '__moderator__' || prev.characterId === '__focus__');
-          if (msg.characterId === '__moderator__') round++;
+          const roundNo = roundOpeners.get(idx);
           if (msg.characterId === '__focus__') {
             return (
               <section key={idx} className="lt-focus-card">
@@ -162,7 +160,7 @@ export function SharedView() {
           }
           return (
             <div key={idx}>
-              {opensRound && <h2 className="lt-round-marker">{t('roundtable.roundLabel', { n: round })}</h2>}
+              {roundNo !== undefined && <h2 className="lt-round-marker">{t('roundtable.roundLabel', { n: roundNo })}</h2>}
               <MessageBubble
                 content={msg.content}
                 isUser={msg.role === 'user'}
@@ -170,7 +168,7 @@ export function SharedView() {
                 color={msgChar?.color}
                 name={msgChar ? t(`characters.${msgChar.id}.name`) : undefined}
                 era={isMulti && msgChar ? t(`characters.${msgChar.id}.era`) : undefined}
-                dropCap={!!opensRound && !!msgChar}
+                dropCap={roundNo !== undefined && !!msgChar}
                 isModerator={msg.characterId === '__moderator__'}
               />
             </div>

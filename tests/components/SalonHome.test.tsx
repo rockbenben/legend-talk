@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '../../src/components/Layout';
+import { SettingsView } from '../../src/components/SettingsView';
+import { useShowCodingPlans } from '../../src/hooks/useShowCodingPlans';
 import { ChatPage } from '../../src/pages/ChatPage';
 import { useConversationStore } from '../../src/stores/conversations';
 import { useSettingsStore } from '../../src/stores/settings';
@@ -26,6 +28,7 @@ function renderApp(initialPath = '/en/chat') {
         <Routes>
           <Route path="/:lang" element={<Layout />}>
             <Route path="chat/:id?" element={<ChatPage />} />
+            <Route path="settings" element={<SettingsView />} />
           </Route>
         </Routes>
       </AntApp>
@@ -46,6 +49,21 @@ describe('Masthead QuickModelDrawer', () => {
     const provider = useSettingsStore.getState().defaultProvider;
     expect(useSettingsStore.getState().apiKeys[provider]).toBe('sk-quick-test');
   });
+
+  it('opens from full settings and shares the subscription-plan preference with mounted consumers', async () => {
+    renderApp('/en/settings');
+    const { result } = renderHook(useShowCodingPlans);
+    const preference = screen.getByRole('switch', { name: i18n.t('settings.showCodingPlans') });
+    expect(result.current[0]).toBe(false);
+    fireEvent.click(preference);
+    expect(result.current[0]).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /model setup:/i }));
+    const drawer = within(await screen.findByRole('dialog'));
+    expect(drawer.getByRole('combobox', { name: i18n.t('settings.provider') })).toBeInTheDocument();
+    fireEvent.click(drawer.getByRole('button', { name: 'Close' }));
+    fireEvent.click(preference);
+    expect(result.current[0]).toBe(false);
+  });
 });
 
 it('opens the requested registry category even if it was requested last time', async () => {
@@ -64,6 +82,36 @@ it('opens the requested registry category even if it was requested last time', a
 });
 
 describe('Unified Home Composer', () => {
+  it.each(['random', 'template'])('consumes the topic when starting from %s', async (entry) => {
+    renderApp();
+    const topic = 'What has changed?';
+    fireEvent.change(screen.getByLabelText(i18n.t('home.topicLabel')), { target: { value: topic } });
+    fireEvent.click(entry === 'random'
+      ? screen.getByRole('button', { name: new RegExp(i18n.t('home.randomRoundtable')) })
+      : screen.getByText(i18n.t('templates.philosophy-debate.name')));
+
+    await waitFor(() => {
+      const [conversation] = useConversationStore.getState().conversations;
+      expect(conversation?.messages[0]).toMatchObject({ role: 'user', content: topic });
+    });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('chat.newChat')) }));
+    expect(screen.getByLabelText(i18n.t('home.topicLabel'))).toHaveValue('');
+  });
+
+  it('labels the submit action as chat when a single panelist and topic are selected', async () => {
+    renderApp();
+    const composer = screen.getByLabelText(i18n.t('home.topicLabel')).closest('form')!;
+    fireEvent.click(within(composer).getByRole('button', { name: new RegExp(i18n.t('home.pickPanelists')) }));
+    fireEvent.click(await screen.findByRole('button', { name: /add to roundtable: socrates/i }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('roundtable.doneSelecting') }));
+    fireEvent.change(screen.getByLabelText(i18n.t('home.topicLabel')), { target: { value: 'What is justice?' } });
+    fireEvent.click(within(composer).getByRole('button', { name: /\bChat$/ }));
+
+    await waitFor(() => {
+      expect(useConversationStore.getState().conversations[0]).toMatchObject({ type: 'single', characters: ['socrates'] });
+    });
+  });
+
   it('launches a roundtable with pre-selected panelists and sends the initial topic', async () => {
     vi.spyOn(registry, 'getAdapter').mockReturnValue({
       id: 'deepseek',

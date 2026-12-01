@@ -73,7 +73,11 @@ export function isBinaryThinkingModel(providerId: string | undefined, model?: st
 export function thinkingSelectValue(providerId: string | undefined, model: string | undefined, level: ThinkingLevel): 'off' | 'on' | ThinkingLevel {
   if (level === 'off') return 'off';
   if (isBinaryThinkingModel(providerId, model)) return 'on';
-  return clampThinkingLevel(providerId, model, level);
+  const clamped = clampThinkingLevel(providerId, model, level);
+  if (clamped === level) return level;
+  const wire = providerId && findProvider(providerId)?.models.find((m) => m.id === model)?.thinkingWire;
+  // Some stored tiers (e.g. Gemma Low and Medium) send the same value as Min.
+  return wire && wire.off && JSON.stringify(wire[level]) === JSON.stringify(wire.off) ? 'off' : clamped;
 }
 
 /**

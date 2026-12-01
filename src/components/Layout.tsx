@@ -197,9 +197,7 @@ export function Layout() {
             type="button"
             className="lt-model-pill"
             data-configured={isConfigured}
-            onClick={() => {
-              if (!settings) setQuickModelOpen(true);
-            }}
+            onClick={outletContext.openQuickModel}
             aria-label={`${t("settings.quickSetup")}: ${modelPillText}`}
             title={modelPillText}
           >

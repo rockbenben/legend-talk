@@ -1,5 +1,6 @@
 import { GeminiAdapter } from '../../src/adapters/gemini';
 import { findProvider } from '../../src/adapters/providerCatalog.generated';
+import { canDisableThinking, thinkingSelectValue } from '../../src/adapters/thinking';
 import type { ThinkingLevel } from '../../src/types';
 
 const adapter = new GeminiAdapter();
@@ -24,6 +25,16 @@ async function run(model: string, thinkingLevel?: ThinkingLevel, messages = [{ r
 }
 
 describe('GeminiAdapter', () => {
+  it.each(['gemma-4-31b-it', 'gemma-4-26b-a4b-it'])('shows Min for stored Gemini tiers that send minimal on %s', async (model) => {
+    expect(canDisableThinking('gemini', model)).toBe(false);
+    for (const tier of ['low', 'medium'] as const) {
+      expect(thinkingSelectValue('gemini', 'gemini-4-hydrogen', tier)).toBe(tier);
+      expect(thinkingSelectValue('gemini', model, tier)).toBe('off');
+      expect((await run(model, tier)).body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
+    }
+    expect(thinkingSelectValue('gemini', model, 'high')).toBe('high');
+  });
+
   it('走原生接口而不是 OpenAI 兼容层，认证用 x-goog-api-key 头', async () => {
     const { url, headers } = await run('gemini-4-hydrogen');
     expect(url).toBe(

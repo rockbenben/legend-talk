@@ -17,6 +17,7 @@ import { presetCharacters } from '../characters/presets';
 import { getLangInstruction, isProviderConfigured, proxyWouldServe, resolveProvider, streamResponse, suggestCharacters } from '../utils/prompt';
 import { compressToBase64 } from '../utils/compress';
 import { COLUMN, COLUMN_PADDING, GUTTER } from '../utils/layout';
+import { getRoundOpeners } from '../utils/roundtable';
 import { MessageBubble } from './MessageBubble';
 import { ChatInput } from './ChatInput';
 import { CharacterPicker } from './CharacterPicker';
@@ -390,19 +391,8 @@ export function ChatView({ conversationId }: ChatViewProps) {
   }, [conversationId, initialMessage, conversation]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isMulti = (conversation?.characters.length ?? 0) > 1;
-  const messages = conversation?.messages;
-  const roundOpeners = useMemo(() => {
-    const openers = new Map<number, number>();
-    if (!isMulti || !messages) return openers;
-    messages.forEach((msg, index) => {
-      const previous = messages[index - 1];
-      if (msg.role === 'character' && msg.characterId && !msg.characterId.startsWith('__')
-        && (previous?.characterId === '__moderator__' || previous?.role === 'user' || previous?.characterId === '__focus__')) {
-        openers.set(index, openers.size + 1);
-      }
-    });
-    return openers;
-  }, [isMulti, messages]);
+  const roundtableMessages = isMulti ? conversation?.messages : undefined;
+  const roundOpeners = useMemo(() => getRoundOpeners(roundtableMessages), [roundtableMessages]);
 
   if (!conversation) return null;
 
@@ -591,7 +581,6 @@ export function ChatView({ conversationId }: ChatViewProps) {
   // trailing stub during streaming renders as a 1px spacer, never null.
   const renderMessage = (idx: number, msg: Message): React.ReactNode => {
     const msgChar = msg.characterId ? charMap.get(msg.characterId) : undefined;
-    const prevMsg = conversation.messages[idx - 1];
     const roundNo = roundOpeners.get(idx);
     // Hide the trailing empty message while it streams in — but give Virtuoso a
     // measurable 1px box: returning null produces zero-sized items, which the
@@ -675,9 +664,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
               color={msgChar?.color || (isAnalysisMsg(msg.characterId) ? 'blue' : undefined)}
               name={msgChar ? t(`characters.${msgChar.id}.name`) : (isAnalysisMsg(msg.characterId) ? t(ANALYSIS_META[msg.characterId!]?.labelKey || 'chat.summarize') : undefined)}
               era={isMulti && msgChar ? t(`characters.${msgChar.id}.era`) : undefined}
-              dropCap={isMulti && !!msgChar && (
-                prevMsg?.role === 'user' || prevMsg?.characterId === '__moderator__' || prevMsg?.characterId === '__focus__'
-              )}
+              dropCap={roundNo !== undefined && !!msgChar}
               isModerator={msg.characterId === '__moderator__'}
               timestamp={msg.timestamp}
             />

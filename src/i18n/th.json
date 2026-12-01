@@ -45,7 +45,10 @@
       "history": "ประวัติศาสตร์",
       "sociology": "สังคมวิทยา",
       "custom": "กำหนดเอง"
-    }
+    },
+    "autoMatch": "AI เลือกผู้ร่วมเสวนาให้อัตโนมัติ",
+    "browseAll": "ดูนักคิดทั้งหมด {{count}} คน",
+    "tryTopics": "ลองหัวข้อตัวอย่าง"
   },
   "chat": {
     "inputPlaceholder": "ถาม หรือปรับโฟกัสการสนทนา…",
@@ -141,7 +144,8 @@
     "updateFocus": "อัปเดตประเด็น",
     "moderatorSynthesizing": "รอบ {{current}}/{{total}} — กำลังสรุป…",
     "roundLabel": "รอบที่ {{n}}",
-    "roundsHint": "หนึ่งรอบ = ผู้ร่วมสนทนาทุกคนพูดตามลำดับคนละครั้ง"
+    "roundsHint": "หนึ่งรอบ = ผู้ร่วมสนทนาทุกคนพูดตามลำดับคนละครั้ง",
+    "doneSelecting": "เสร็จสิ้น"
   },
   "settings": {
     "title": "ตั้งค่า",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "API การ์ดแชร์",
     "shareCardEndpointHint": "Endpoint API สำหรับสร้างการ์ดแชร์ เว้นว่างเพื่อซ่อนฟีเจอร์",
     "clearData": "ลบข้อมูลทั้งหมด",
-    "testConnectionHint": "เติม API key เพื่อเปิดใช้การทดสอบ"
+    "testConnectionHint": "เติม API key เพื่อเปิดใช้การทดสอบ",
+    "quickSetup": "ตั้งค่าโมเดล",
+    "allSettings": "การตั้งค่าทั้งหมด"
   },
   "shared": {
     "title": "การสนทนาที่แชร์",

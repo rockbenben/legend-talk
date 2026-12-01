@@ -4,10 +4,10 @@ import { currentLang } from '../utils/lang';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConversationStore } from '../stores/conversations';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Input, InputNumber, Button, Spin, Alert, Typography, Space, Tooltip, App } from 'antd';
 import { CopyOutlined, EditOutlined, ReloadOutlined, BranchesOutlined, ArrowDownOutlined, ArrowRightOutlined, AimOutlined } from '@ant-design/icons';
-import { Virtuoso } from 'react-virtuoso';
+import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { STALL_TIMEOUT_MS } from '../adapters/sse';
 import { getAdapter } from '../adapters/registry';
 import { useChat } from '../hooks/useChat';
@@ -54,6 +54,7 @@ interface ChatViewProps {
 export function ChatView({ conversationId }: ChatViewProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const lp = useLangPath();
   const { message } = App.useApp();
   const conversation = useConversationStore(
@@ -96,6 +97,8 @@ export function ChatView({ conversationId }: ChatViewProps) {
   // scroll container.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [showLatest, setShowLatest] = useState(false);
+  const virtuosoRef = useRef<VirtuosoHandle>(null);
+  const initialSendRef = useRef<string | null>(null);
 
   // O(1) character lookup. Without this, `presetCharacters.find()` runs once
   // per message per re-render — O(messages × characters) = 200 × 161 ≈ 32k
@@ -375,6 +378,17 @@ export function ChatView({ conversationId }: ChatViewProps) {
     startSummon(conversation.title);
   }, [conversationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const initialMessage = (location.state as { initialMessage?: string } | null)?.initialMessage?.trim();
+  useEffect(() => {
+    if (!initialMessage || !conversation) return;
+    if (initialSendRef.current === conversationId) return;
+    if (conversation.characters.length === 0 || conversation.messages.length > 0) return;
+    initialSendRef.current = conversationId;
+    navigate('.', { replace: true, state: null });
+    if (conversation.characters.length > 1) roundtable.sendMessage(conversationId, initialMessage, rounds);
+    else singleChat.sendMessage(conversationId, initialMessage);
+  }, [conversationId, initialMessage, conversation]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!conversation) return null;
 
   const isMulti = conversation.characters.length > 1;
@@ -557,6 +571,22 @@ export function ChatView({ conversationId }: ChatViewProps) {
 
   const speakerChar = roundtable.currentSpeaker ? charMap.get(roundtable.currentSpeaker) ?? null : null;
 
+  const roundOpeners = useMemo(() => {
+    if (!isMulti) return [];
+    const list: { roundNo: number; index: number }[] = [];
+    let currentRound = 0;
+    conversation.messages.forEach((msg, idx) => {
+      const prevMsg = idx > 0 ? conversation.messages[idx - 1] : null;
+      const opens = msg.role === 'character' && msg.characterId && !msg.characterId.startsWith('__')
+        && (prevMsg?.characterId === '__moderator__' || prevMsg?.role === 'user' || prevMsg?.characterId === '__focus__');
+      if (opens) {
+        currentRound += 1;
+        list.push({ roundNo: currentRound, index: idx });
+      }
+    });
+    return list;
+  }, [isMulti, conversation.messages]);
+
   // Single-item renderer for Virtuoso. Lives inside the component so it closes
   // over editing state, conversation data, and handlers. Every item must render
   // with a non-zero size (Virtuoso errors on zero-sized elements) — the empty
@@ -665,27 +695,28 @@ export function ChatView({ conversationId }: ChatViewProps) {
           )}
           {!isGenerating && !isSummarizing && editingMsgId !== msg.id && (
             <div
-              className={`group-hover:!opacity-100 group-focus-within:!opacity-100 lt-reveal${afterSpeech}`}
+              className={`group-hover:!opacity-100 group-focus-within:!opacity-100 lt-reveal${afterSpeech} lt-msg-actions-wrap`}
               style={{
                 display: 'flex',
-                gap: 0,
                 opacity: 0,
                 transition: 'opacity 0.18s',
-                marginTop: 4,
+                marginTop: 6,
                 ...(msg.role === 'user' ? { justifyContent: 'flex-end' } : {}),
               }}
             >
-              <Button type="text" size="small" icon={<CopyOutlined />} style={{ color: 'var(--ant-color-text-tertiary)' }} onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(msg.content);
-                  message.success(t('chat.copied'));
-                } catch {
-                  message.error(t('common.error', { message: t('chat.copy') }));
-                }
-              }} aria-label={t('chat.copy')} title={t('chat.copy')} />
-              <Button type="text" size="small" icon={<EditOutlined />} style={{ color: 'var(--ant-color-text-tertiary)' }} onClick={() => { setPendingRetryMsgId(null); setEditingMsgId(msg.id); setEditingMsgValue(msg.content); }} aria-label={t('chat.edit')} title={t('chat.edit')} />
-              <Button type="text" size="small" icon={<ReloadOutlined />} style={{ color: 'var(--ant-color-text-tertiary)' }} onClick={() => handleRetryFrom(msg.id)} aria-label={t('chat.regenerate')} title={t('chat.regenerate')} />
-              <Button type="text" size="small" icon={<BranchesOutlined />} style={{ color: 'var(--ant-color-text-tertiary)' }} onClick={() => { const newId = branchConversation(conversationId, msg.id); if (newId) navigate(lp(`/chat/${newId}`)); }} aria-label={t('chat.branch')} title={t('chat.branch')} />
+              <div className="lt-msg-actions">
+                <Button type="text" size="small" icon={<CopyOutlined />} onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(msg.content);
+                    message.success(t('chat.copied'));
+                  } catch {
+                    message.error(t('common.error', { message: t('chat.copy') }));
+                  }
+                }} aria-label={t('chat.copy')} title={t('chat.copy')} />
+                <Button type="text" size="small" icon={<EditOutlined />} onClick={() => { setPendingRetryMsgId(null); setEditingMsgId(msg.id); setEditingMsgValue(msg.content); }} aria-label={t('chat.edit')} title={t('chat.edit')} />
+                <Button type="text" size="small" icon={<ReloadOutlined />} onClick={() => handleRetryFrom(msg.id)} aria-label={t('chat.regenerate')} title={t('chat.regenerate')} />
+                <Button type="text" size="small" icon={<BranchesOutlined />} onClick={() => { const newId = branchConversation(conversationId, msg.id); if (newId) navigate(lp(`/chat/${newId}`)); }} aria-label={t('chat.branch')} title={t('chat.branch')} />
+              </div>
             </div>
           )}
           {pendingRetryMsgId === msg.id && !isGenerating && !isSummarizing && editingMsgId !== msg.id && (
@@ -801,6 +832,23 @@ export function ChatView({ conversationId }: ChatViewProps) {
               updateCharacters(conversationId, conversation.characters.filter((id) => id !== charId));
             }}
           />
+          {roundOpeners.length >= 2 && (
+            <nav className="lt-round-jump" aria-label={t('roundtable.rounds')}>
+              {roundOpeners.map(({ roundNo, index }) => (
+                <button
+                  key={`${roundNo}-${index}`}
+                  type="button"
+                  className="lt-round-jump-pill"
+                  onClick={() => {
+                    stickToBottomRef.current = false;
+                    virtuosoRef.current?.scrollToIndex({ index, align: 'start', behavior: 'smooth' });
+                  }}
+                >
+                  {t('roundtable.roundLabel', { n: roundNo })}
+                </button>
+              ))}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -868,6 +916,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
           })()}
           {scrollEl && conversation.messages.length > 0 && (
             <Virtuoso
+              ref={virtuosoRef}
               customScrollParent={scrollEl}
               data={conversation.messages}
               computeItemKey={(_, msg) => msg.id}

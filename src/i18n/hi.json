@@ -45,7 +45,10 @@
       "history": "इतिहास",
       "sociology": "समाजशास्त्र",
       "custom": "कस्टम"
-    }
+    },
+    "autoMatch": "AI स्वयं वक्ता चुनेगा",
+    "browseAll": "सभी {{count}} विचारक देखें",
+    "tryTopics": "कोई विषय आज़माएँ"
   },
   "chat": {
     "inputPlaceholder": "सवाल पूछें या चर्चा की दिशा बदलें…",
@@ -141,7 +144,8 @@
     "updateFocus": "चर्चा का केंद्र बदलें",
     "moderatorSynthesizing": "राउंड {{current}}/{{total}} — सारांश…",
     "roundLabel": "राउंड {{n}}",
-    "roundsHint": "एक राउंड = हर प्रतिभागी बारी-बारी से एक बार बोलता है।"
+    "roundsHint": "एक राउंड = हर प्रतिभागी बारी-बारी से एक बार बोलता है।",
+    "doneSelecting": "हो गया"
   },
   "settings": {
     "title": "सेटिंग्स",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "शेयर कार्ड API",
     "shareCardEndpointHint": "शेयर कार्ड बनाने के लिए API एंडपॉइंट। खाली छोड़ें तो छिपा रहेगा।",
     "clearData": "सभी डेटा हटाएं",
-    "testConnectionHint": "परीक्षण सक्षम करने के लिए API कुंजी जोड़ें"
+    "testConnectionHint": "परीक्षण सक्षम करने के लिए API कुंजी जोड़ें",
+    "quickSetup": "मॉडल सेटअप",
+    "allSettings": "सभी सेटिंग्स"
   },
   "shared": {
     "title": "साझा बातचीत",

@@ -45,7 +45,10 @@
       "history": "Sejarah",
       "sociology": "Sosiologi",
       "custom": "Kustom"
-    }
+    },
+    "autoMatch": "AI memilih panelis otomatis",
+    "browseAll": "Jelajahi semua {{count}} pemikir",
+    "tryTopics": "Coba topik ini"
   },
   "chat": {
     "inputPlaceholder": "Tanya, atau arahkan diskusi…",
@@ -141,7 +144,8 @@
     "updateFocus": "Perbarui fokus",
     "moderatorSynthesizing": "Ronde {{current}}/{{total}} — merangkum…",
     "roundLabel": "Ronde {{n}}",
-    "roundsHint": "Satu ronde = setiap panelis berbicara sekali secara bergiliran."
+    "roundsHint": "Satu ronde = setiap panelis berbicara sekali secara bergiliran.",
+    "doneSelecting": "Selesai"
   },
   "settings": {
     "title": "Pengaturan",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "API Kartu Berbagi",
     "shareCardEndpointHint": "Endpoint API untuk membuat kartu berbagi. Kosongkan untuk menyembunyikan.",
     "clearData": "Hapus semua data",
-    "testConnectionHint": "Tambahkan kunci API untuk mengaktifkan uji koneksi"
+    "testConnectionHint": "Tambahkan kunci API untuk mengaktifkan uji koneksi",
+    "quickSetup": "Atur model",
+    "allSettings": "Semua pengaturan"
   },
   "shared": {
     "title": "Obrolan bersama",

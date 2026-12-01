@@ -45,7 +45,10 @@
       "history": "التاريخ",
       "sociology": "علم الاجتماع",
       "custom": "مخصص"
-    }
+    },
+    "autoMatch": "يختار الذكاء الاصطناعي المشاركين",
+    "browseAll": "تصفّح جميع المفكرين ({{count}})",
+    "tryTopics": "جرّب موضوعاً"
   },
   "chat": {
     "inputPlaceholder": "اطرح سؤالاً أو وجّه النقاش…",
@@ -141,7 +144,8 @@
     "updateFocus": "تحديث محور النقاش",
     "moderatorSynthesizing": "الجولة {{current}}/{{total}} — جارٍ التلخيص…",
     "roundLabel": "الجولة {{n}}",
-    "roundsHint": "جولة = يتحدث كل مشارك مرة واحدة بالترتيب."
+    "roundsHint": "جولة = يتحدث كل مشارك مرة واحدة بالترتيب.",
+    "doneSelecting": "تم"
   },
   "settings": {
     "title": "الإعدادات",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "API البطاقات",
     "shareCardEndpointHint": "نقطة نهاية API لإنشاء البطاقات. اتركه فارغاً للإخفاء.",
     "clearData": "حذف جميع البيانات",
-    "testConnectionHint": "أضِف مفتاح API لتفعيل الاختبار"
+    "testConnectionHint": "أضِف مفتاح API لتفعيل الاختبار",
+    "quickSetup": "إعداد النموذج",
+    "allSettings": "جميع الإعدادات"
   },
   "shared": {
     "title": "محادثة مشتركة",

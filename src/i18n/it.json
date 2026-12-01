@@ -45,7 +45,10 @@
       "history": "Storia",
       "sociology": "Sociologia",
       "custom": "Personalizzati"
-    }
+    },
+    "autoMatch": "L’IA sceglie i relatori",
+    "browseAll": "Esplora tutti i {{count}} pensatori",
+    "tryTopics": "Prova un argomento"
   },
   "chat": {
     "inputPlaceholder": "Chiedi o orienta la discussione…",
@@ -146,7 +149,8 @@
     "updateFocus": "Aggiorna il tema",
     "moderatorSynthesizing": "Turno {{current}}/{{total}} — riassumendo…",
     "roundLabel": "Turno {{n}}",
-    "roundsHint": "Un turno = ogni partecipante interviene una volta, a rotazione."
+    "roundsHint": "Un turno = ogni partecipante interviene una volta, a rotazione.",
+    "doneSelecting": "Fatto"
   },
   "settings": {
     "title": "Impostazioni",
@@ -201,7 +205,9 @@
     "shareCardEndpoint": "API schede",
     "shareCardEndpointHint": "Endpoint API per generare schede. Lasciare vuoto per nascondere.",
     "clearData": "Elimina tutti i dati",
-    "testConnectionHint": "Aggiungi una chiave API per abilitare il test"
+    "testConnectionHint": "Aggiungi una chiave API per abilitare il test",
+    "quickSetup": "Configura modello",
+    "allSettings": "Tutte le impostazioni"
   },
   "shared": {
     "title": "Conversazione condivisa",

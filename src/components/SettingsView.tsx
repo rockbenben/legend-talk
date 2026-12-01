@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Form, Input, Select, AutoComplete, Button, Switch, App, Typography, Space, Flex, Tag } from 'antd';
+import { Form, Input, Select, AutoComplete, Button, Switch, App, Typography, Space, Flex, Tag, Segmented } from 'antd';
 
 const { CheckableTag } = Tag;
 import { ArrowLeftOutlined, EditOutlined, DeleteOutlined, PlusOutlined, ImportOutlined, ExportOutlined, ShareAltOutlined, ApiOutlined, SettingOutlined, UsergroupAddOutlined, DatabaseOutlined, DownOutlined, CheckCircleOutlined, LoadingOutlined } from '@ant-design/icons';
@@ -308,35 +308,6 @@ export function SettingsView() {
             </AutoComplete>
           </Form.Item>
         </div>
-        {swappable && (
-          <Form.Item label={t('settings.endpoint')} extra={t('settings.endpointHint')}>
-            {(swappable.endpoints?.length ?? 0) > 1 && (
-              <Flex wrap gap={6} style={{ marginBottom: 8 }}>
-                {swappable.endpoints!.map((ep) => (
-                  <CheckableTag
-                    key={ep.url}
-                    checked={(baseUrl || swappable.baseUrl) === ep.url}
-                    // An empty override follows future changes to the adapter default.
-                    onChange={() => settings.setProviderBaseUrl(
-                      settings.defaultProvider,
-                      ep.url === swappable.baseUrl ? '' : ep.url,
-                    )}
-                    className="lt-chip"
-                  >
-                    {ep.label}
-                  </CheckableTag>
-                ))}
-              </Flex>
-            )}
-            <Input
-              aria-label={t('settings.endpoint')}
-              value={baseUrl}
-              onChange={(e) => settings.setProviderBaseUrl(settings.defaultProvider, e.target.value)}
-              placeholder={swappable.baseUrl}
-              spellCheck={false}
-            />
-          </Form.Item>
-        )}
         {settings.defaultProvider === 'llm' && (
           <Form.Item label="API Base URL" extra={t('settings.customBaseUrlHint')}>
             {/* 起步地址建议（Ollama / LM Studio / LiteLLM / Together / Fireworks…）。
@@ -375,30 +346,40 @@ export function SettingsView() {
             placeholder={t('settings.apiKeyPlaceholder', { provider: currentAdapter?.name || '' })}
           />
         </Form.Item>
-        {(currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true) && (
-          <Form.Item
-            label={t('settings.thinkingLevel')}
-            extra={thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
-          >
-            <Select
-              aria-label={t('settings.thinkingLevel')}
-              value={thinkingLevelValue}
-              // 'on' 只是显示值：真存进去的是 'medium'（厂商那几档发出去的 body 一样）
-              onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
-              options={[
-                { value: 'off', label: thinkingCanDisable ? t('settings.thinkingOff') : t('settings.thinkingMin') },
-                ...(thinkingBinary
-                  ? [{ value: 'on', label: t('settings.thinkingOn') }]
-                  : // 只给该型号真有的档（目录逐型号下发）—— 摆一个它不收的档，
-                    // 线上会被钳到更低的一档，界面上写着「中」而实际跑的是 low。
-                    thinkingLevels.map((l) => ({
-                      value: l,
-                      label: l === 'low' ? t('settings.thinkingLow') : l === 'medium' ? t('settings.thinkingMedium') : t('settings.thinkingHigh'),
-                    }))),
-              ]}
-            />
-          </Form.Item>
-        )}
+        {(currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true) && (() => {
+          const thinkingOptions = [
+            { value: 'off', label: thinkingCanDisable ? t('settings.thinkingOff') : t('settings.thinkingMin') },
+            ...(thinkingBinary
+              ? [{ value: 'on', label: t('settings.thinkingOn') }]
+              : thinkingLevels.map((l) => ({
+                  value: l,
+                  label: l === 'low' ? t('settings.thinkingLow') : l === 'medium' ? t('settings.thinkingMedium') : t('settings.thinkingHigh'),
+                }))),
+          ];
+          return (
+            <Form.Item
+              label={t('settings.thinkingLevel')}
+              extra={thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
+            >
+              {thinkingOptions.length <= 4 ? (
+                <Segmented
+                  block
+                  aria-label={t('settings.thinkingLevel')}
+                  value={thinkingLevelValue}
+                  onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
+                  options={thinkingOptions}
+                />
+              ) : (
+                <Select
+                  aria-label={t('settings.thinkingLevel')}
+                  value={thinkingLevelValue}
+                  onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
+                  options={thinkingOptions}
+                />
+              )}
+            </Form.Item>
+          );
+        })()}
         <div className="lt-connection-check">
           <div className="lt-connection-result" role="status">
             {testing ? <><LoadingOutlined /> {t('settings.testingConnection')}</> : connectionResult ? (
@@ -419,9 +400,37 @@ export function SettingsView() {
             </Button>
           )}
         </div>
-        <details className="lt-settings-advanced">
+        <details className="lt-settings-advanced" open={Boolean(baseUrl) || corsEnabled}>
           <summary><DownOutlined /> {t('settings.advancedConnection')}</summary>
           <div className="lt-settings-advanced-body">
+            {swappable && (
+              <Form.Item label={t('settings.endpoint')} extra={t('settings.endpointHint')}>
+                {(swappable.endpoints?.length ?? 0) > 1 && (
+                  <Flex wrap gap={6} style={{ marginBottom: 8 }}>
+                    {swappable.endpoints!.map((ep) => (
+                      <CheckableTag
+                        key={ep.url}
+                        checked={(baseUrl || swappable.baseUrl) === ep.url}
+                        onChange={() => settings.setProviderBaseUrl(
+                          settings.defaultProvider,
+                          ep.url === swappable.baseUrl ? '' : ep.url,
+                        )}
+                        className="lt-chip"
+                      >
+                        {ep.label}
+                      </CheckableTag>
+                    ))}
+                  </Flex>
+                )}
+                <Input
+                  aria-label={t('settings.endpoint')}
+                  value={baseUrl}
+                  onChange={(e) => settings.setProviderBaseUrl(settings.defaultProvider, e.target.value)}
+                  placeholder={swappable.baseUrl}
+                  spellCheck={false}
+                />
+              </Form.Item>
+            )}
             {settings.defaultProvider !== 'llm' && (
               <div style={{ marginBottom: 24 }}>
                 <Flex justify="space-between" align="center" gap={16} style={{ marginBottom: 4 }}>
@@ -495,7 +504,8 @@ export function SettingsView() {
             />
           </Form.Item>
           <Form.Item label={t('settings.theme')}>
-            <Select
+            <Segmented
+              block
               aria-label={t('settings.theme')}
               value={settings.theme}
               onChange={(v) => settings.setTheme(v as 'light' | 'dark')}

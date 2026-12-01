@@ -45,7 +45,10 @@
       "history": "Tarih",
       "sociology": "Sosyoloji",
       "custom": "Özel"
-    }
+    },
+    "autoMatch": "Yapay zekâ katılımcıları seçer",
+    "browseAll": "Tüm {{count}} düşünürü incele",
+    "tryTopics": "Bir konu dene"
   },
   "chat": {
     "inputPlaceholder": "Sorun ya da tartışmanın yönünü belirle…",
@@ -141,7 +144,8 @@
     "updateFocus": "Odağı güncelle",
     "moderatorSynthesizing": "Tur {{current}}/{{total}} — özetleniyor…",
     "roundLabel": "{{n}}. Tur",
-    "roundsHint": "Bir tur = her panelist sırayla bir kez konuşur."
+    "roundsHint": "Bir tur = her panelist sırayla bir kez konuşur.",
+    "doneSelecting": "Tamam"
   },
   "settings": {
     "title": "Ayarlar",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "Kart API",
     "shareCardEndpointHint": "Kart oluşturmak için API uç noktası. Gizlemek için boş bırakın.",
     "clearData": "Tüm verileri sil",
-    "testConnectionHint": "Testi etkinleştirmek için bir API anahtarı ekleyin"
+    "testConnectionHint": "Testi etkinleştirmek için bir API anahtarı ekleyin",
+    "quickSetup": "Model kurulumu",
+    "allSettings": "Tüm ayarlar"
   },
   "shared": {
     "title": "Paylaşılan sohbet",

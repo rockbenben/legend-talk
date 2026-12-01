@@ -45,7 +45,10 @@
       "history": "История",
       "sociology": "Социология",
       "custom": "Свои"
-    }
+    },
+    "autoMatch": "ИИ подберёт участников",
+    "browseAll": "Все {{count}} мыслителей",
+    "tryTopics": "Попробуйте тему"
   },
   "chat": {
     "inputPlaceholder": "Задайте вопрос или направьте дискуссию…",
@@ -147,7 +150,8 @@
     "updateFocus": "Обновить тему",
     "moderatorSynthesizing": "Раунд {{current}}/{{total}} — подведение итогов…",
     "roundLabel": "Раунд {{n}}",
-    "roundsHint": "Один раунд = каждый участник выступает один раз по очереди."
+    "roundsHint": "Один раунд = каждый участник выступает один раз по очереди.",
+    "doneSelecting": "Готово"
   },
   "settings": {
     "title": "Настройки",
@@ -202,7 +206,9 @@
     "shareCardEndpoint": "API карточек",
     "shareCardEndpointHint": "Адрес API для генерации карточек. Оставьте пустым, чтобы скрыть.",
     "clearData": "Удалить все данные",
-    "testConnectionHint": "Добавьте API-ключ — станет доступна проверка соединения"
+    "testConnectionHint": "Добавьте API-ключ — станет доступна проверка соединения",
+    "quickSetup": "Настройка модели",
+    "allSettings": "Все настройки"
   },
   "shared": {
     "title": "Общий диалог",

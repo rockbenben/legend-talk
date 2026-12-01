@@ -45,7 +45,10 @@
       "history": "Lịch sử",
       "sociology": "Xã hội học",
       "custom": "Tùy chỉnh"
-    }
+    },
+    "autoMatch": "AI tự động chọn diễn giả",
+    "browseAll": "Xem tất cả {{count}} nhà tư tưởng",
+    "tryTopics": "Thử một chủ đề"
   },
   "chat": {
     "inputPlaceholder": "Đặt câu hỏi hoặc định hướng thảo luận…",
@@ -141,7 +144,8 @@
     "updateFocus": "Cập nhật trọng tâm",
     "moderatorSynthesizing": "Vòng {{current}}/{{total}} — đang tóm tắt…",
     "roundLabel": "Vòng {{n}}",
-    "roundsHint": "Một vòng = mỗi thành viên phát biểu một lần theo lượt."
+    "roundsHint": "Một vòng = mỗi thành viên phát biểu một lần theo lượt.",
+    "doneSelecting": "Xong"
   },
   "settings": {
     "title": "Cài đặt",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "API thẻ chia sẻ",
     "shareCardEndpointHint": "Endpoint API để tạo thẻ chia sẻ. Để trống để ẩn tính năng.",
     "clearData": "Xóa tất cả dữ liệu",
-    "testConnectionHint": "Thêm khóa API để bật kiểm tra"
+    "testConnectionHint": "Thêm khóa API để bật kiểm tra",
+    "quickSetup": "Cấu hình mô hình",
+    "allSettings": "Tất cả cài đặt"
   },
   "shared": {
     "title": "Cuộc trò chuyện được chia sẻ",

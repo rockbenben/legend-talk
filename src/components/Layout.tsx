@@ -7,13 +7,17 @@ import { useSettingsStore } from "../stores/settings";
 import { ensureLanguageLoaded, resolveSupported } from "../i18n";
 import { ThemeToggle } from "./ThemeToggle";
 import { LanguageToggle } from "./LanguageToggle";
+import { QuickModelDrawer } from "./QuickModelDrawer";
 import { isRtlLang } from "../utils/lang";
+import { isProviderConfigured } from "../utils/prompt";
+import { getAdapter } from "../adapters/registry";
 
 const { Header, Content } = AntLayout;
 
 export interface WorkspaceOutletContext {
   historyOpen: boolean;
   closeHistory: () => void;
+  openQuickModel: () => void;
 }
 
 interface NavLink {
@@ -65,7 +69,11 @@ export function Layout() {
   const { t, i18n } = useTranslation();
   const { lang } = useParams<{ lang?: string }>();
   const savedLanguage = useSettingsStore((s) => s.language);
+  const defaultProvider = useSettingsStore((s) => s.defaultProvider);
+  const defaultModel = useSettingsStore((s) => s.defaultModel);
+  const isConfigured = useSettingsStore(isProviderConfigured);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [quickModelOpen, setQuickModelOpen] = useState(false);
   const workspace = useMatch(lang ? "/:lang/chat/:id?" : "/chat/:id?");
   const settings = useMatch(lang ? "/:lang/settings" : "/settings");
   const prefix = lang ? `/${lang}` : "";
@@ -144,7 +152,19 @@ export function Layout() {
     { key: "support", type: "group" as const, label: t("nav.support"), children: linksToItems(getSupportLinks(i18n.language)) },
     ...linksToItems([{ label: "GitHub", url: "https://github.com/rockbenben/legend-talk" }]),
   ];
-  const outletContext: WorkspaceOutletContext = { historyOpen, closeHistory: () => setHistoryOpen(false) };
+  const outletContext: WorkspaceOutletContext = {
+    historyOpen,
+    closeHistory: () => setHistoryOpen(false),
+    openQuickModel: () => setQuickModelOpen(true),
+  };
+
+  const adapter = getAdapter(defaultProvider);
+  const activeModelId = defaultModel || adapter?.defaultModel || adapter?.models[0]?.id || "";
+  const activeModelName = adapter?.models.find((m) => m.id === activeModelId)?.name || activeModelId;
+  const providerLabel = adapter?.name || defaultProvider;
+  const modelPillText = isConfigured
+    ? (activeModelName ? `${providerLabel} · ${activeModelName}` : providerLabel)
+    : t("chat.noApiKey");
 
   return (
     <AntLayout
@@ -173,6 +193,19 @@ export function Layout() {
           </Link>
         </div>
         <div className="lt-masthead-tools">
+          <button
+            type="button"
+            className="lt-model-pill"
+            data-configured={isConfigured}
+            onClick={() => {
+              if (!settings) setQuickModelOpen(true);
+            }}
+            aria-label={`${t("settings.quickSetup")}: ${modelPillText}`}
+            title={modelPillText}
+          >
+            <span className="lt-model-dot" aria-hidden="true" />
+            <span className="lt-model-pill-text">{modelPillText}</span>
+          </button>
           <LanguageToggle />
           <ThemeToggle />
           <Button
@@ -194,6 +227,7 @@ export function Layout() {
       <Content className="lt-layout-content">
         <Outlet context={outletContext} />
       </Content>
+      <QuickModelDrawer open={quickModelOpen} onClose={() => setQuickModelOpen(false)} />
     </AntLayout>
   );
 }

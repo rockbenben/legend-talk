@@ -45,7 +45,10 @@
       "history": "Geschichte",
       "sociology": "Soziologie",
       "custom": "Eigene"
-    }
+    },
+    "autoMatch": "KI wählt Runde automatisch",
+    "browseAll": "Alle {{count}} Denker entdecken",
+    "tryTopics": "Thema ausprobieren"
   },
   "chat": {
     "inputPlaceholder": "Fragen stellen oder die Diskussion lenken…",
@@ -145,7 +148,8 @@
     "updateFocus": "Fokus aktualisieren",
     "moderatorSynthesizing": "Runde {{current}}/{{total}} — Zusammenfassung…",
     "roundLabel": "Runde {{n}}",
-    "roundsHint": "Eine Runde = jedes Mitglied spricht einmal der Reihe nach."
+    "roundsHint": "Eine Runde = jedes Mitglied spricht einmal der Reihe nach.",
+    "doneSelecting": "Fertig"
   },
   "settings": {
     "title": "Einstellungen",
@@ -200,7 +204,9 @@
     "shareCardEndpoint": "Karten-API",
     "shareCardEndpointHint": "API-Endpunkt zum Generieren von Karten. Leer lassen zum Ausblenden.",
     "clearData": "Alle Daten löschen",
-    "testConnectionHint": "API-Schlüssel hinzufügen, um den Test zu aktivieren"
+    "testConnectionHint": "API-Schlüssel hinzufügen, um den Test zu aktivieren",
+    "quickSetup": "Modell einrichten",
+    "allSettings": "Alle Einstellungen"
   },
   "shared": {
     "title": "Geteiltes Gespräch",

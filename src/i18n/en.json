@@ -45,7 +45,10 @@
       "history": "History",
       "sociology": "Sociology",
       "custom": "Custom"
-    }
+    },
+    "autoMatch": "AI auto-selects panelists",
+    "browseAll": "Browse all {{count}} thinkers",
+    "tryTopics": "Try a topic"
   },
   "chat": {
     "inputPlaceholder": "Ask, or steer the discussion…",
@@ -145,7 +148,8 @@
     "updateFocus": "Update focus",
     "moderatorSynthesizing": "Round {{current}}/{{total}} — summarizing…",
     "roundLabel": "Round {{n}}",
-    "roundsHint": "One round = every panelist speaks once, in turn."
+    "roundsHint": "One round = every panelist speaks once, in turn.",
+    "doneSelecting": "Done"
   },
   "settings": {
     "title": "Settings",
@@ -200,7 +204,9 @@
     "shareCardEndpoint": "Share Card API",
     "shareCardEndpointHint": "API endpoint for generating share cards. Fill it in to see the card export options.",
     "clearData": "Clear All Data",
-    "testConnectionHint": "Add an API key to enable the test"
+    "testConnectionHint": "Add an API key to enable the test",
+    "quickSetup": "Model setup",
+    "allSettings": "All settings"
   },
   "shared": {
     "title": "Shared Conversation",

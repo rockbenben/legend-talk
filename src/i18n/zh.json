@@ -45,7 +45,10 @@
       "history": "历史",
       "sociology": "社会学",
       "custom": "自定义"
-    }
+    },
+    "autoMatch": "AI 自动匹配嘉宾",
+    "browseAll": "浏览全部 {{count}} 位思想家",
+    "tryTopics": "试试这些话题"
   },
   "chat": {
     "inputPlaceholder": "提问，或调整讨论焦点…",
@@ -141,7 +144,8 @@
     "updateFocus": "更新焦点",
     "moderatorSynthesizing": "第 {{current}}/{{total}} 轮 — 总结中…",
     "roundLabel": "第 {{n}} 轮",
-    "roundsHint": "一轮 = 每位嘉宾依次发言一次。"
+    "roundsHint": "一轮 = 每位嘉宾依次发言一次。",
+    "doneSelecting": "选好了"
   },
   "settings": {
     "title": "设置",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "分享卡片 API",
     "shareCardEndpointHint": "生成分享卡片的 API 端点，填了才会显示卡片导出选项。",
     "clearData": "清除所有数据",
-    "testConnectionHint": "填入 API 密钥后即可测试"
+    "testConnectionHint": "填入 API 密钥后即可测试",
+    "quickSetup": "模型配置",
+    "allSettings": "全部设置"
   },
   "shared": {
     "title": "分享的对话",

@@ -1,6 +1,7 @@
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from 'antd';
-import { StarFilled, StarOutlined, CheckOutlined, UserAddOutlined } from '@ant-design/icons';
+import { StarFilled, StarOutlined, CheckOutlined, UserAddOutlined, MessageOutlined } from '@ant-design/icons';
 import { Avatar } from './Avatar';
 import type { Character } from '../types';
 
@@ -13,7 +14,7 @@ interface CharacterCardProps {
   onToggleFavorite?: (characterId: string) => void;
 }
 
-export function CharacterCard({
+export const CharacterCard = memo(function CharacterCard({
   character,
   onStartChat,
   onSelect,
@@ -38,22 +39,21 @@ export function CharacterCard({
           <Button
             type="text"
             size="small"
+            className="lt-character-fav"
             aria-label={`${t('home.favorite')}: ${name}`}
             title={t('home.favorite')}
             aria-pressed={!!isFavorite}
-            icon={isFavorite ? <StarFilled style={{ color: 'var(--ant-color-primary)' }} /> : <StarOutlined />}
+            icon={isFavorite ? <StarFilled style={{ color: 'var(--lt-madder)' }} /> : <StarOutlined />}
             onClick={() => onToggleFavorite(character.id)}
           />
         )}
       </div>
       <div className="lt-character-actions">
-        <Button type="text" size="small" aria-label={`${t('home.startChat')}: ${name}`} onClick={() => onStartChat(character)}>
-          {t('home.startChat')}
-        </Button>
         {onSelect && (
           <Button
-            type="text"
+            type={selected ? 'primary' : 'default'}
             size="small"
+            className={selected ? 'lt-main-action lt-character-pick' : 'lt-character-pick'}
             icon={selected ? <CheckOutlined /> : <UserAddOutlined />}
             onClick={() => onSelect(character)}
             aria-pressed={!!selected}
@@ -62,7 +62,17 @@ export function CharacterCard({
             {lineupAction}
           </Button>
         )}
+        <Button
+          type="text"
+          size="small"
+          className="lt-character-chat"
+          icon={<MessageOutlined />}
+          aria-label={`${t('home.startChat')}: ${name}`}
+          onClick={() => onStartChat(character)}
+        >
+          {t('home.startChat')}
+        </Button>
       </div>
     </article>
   );
-}
+});

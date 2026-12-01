@@ -47,7 +47,7 @@ const PROCEEDINGS = {
   },
 };
 
-const SERIF_BODY = "'Spectral', 'Noto Serif SC', 'Songti SC', 'SimSun', ui-serif, Georgia, serif";
+const SANS_UI = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif";
 
 const LOCALE_LOADERS: Record<string, () => Promise<{ default: Locale }>> = {
   en: () => import('antd/locale/en_US'),
@@ -119,9 +119,11 @@ export function ThemeProvider({ children }: Props) {
         colorBorder: p.rule,
         colorBorderSecondary: p.ruleFaint,
         colorSplit: p.ruleFaint,
-        borderRadius: 2,                // print artifacts have corners, not pills
-        fontFamily: SERIF_BODY,
-        fontSize: 15,
+        borderRadius: 8,
+        borderRadiusLG: 12,
+        borderRadiusSM: 6,
+        fontFamily: SANS_UI,
+        fontSize: 14,
       },
       components: {
         // antd Layout defaults to a dark navy header / sider.
@@ -134,15 +136,19 @@ export function ThemeProvider({ children }: Props) {
           headerHeight: 56,
           headerPadding: '0 16px',
         },
-        // Kill the heavy selected-item bg in dropdowns / language toggle.
-        // Selection is communicated by primary text color only — no bg block.
+        // Subtle madder wash on selected dropdown / menu items instead of heavy solid block.
         Menu: {
-          itemSelectedBg: 'transparent',
-          itemActiveBg: 'transparent',
+          itemSelectedBg: isDark ? 'rgba(203, 123, 132, 0.12)' : 'rgba(140, 47, 57, 0.08)',
+          itemActiveBg: isDark ? 'rgba(203, 123, 132, 0.08)' : 'rgba(140, 47, 57, 0.05)',
         },
         Dropdown: {
-          controlItemBgActive: 'transparent',
-          controlItemBgActiveHover: 'transparent',
+          controlItemBgActive: isDark ? 'rgba(203, 123, 132, 0.12)' : 'rgba(140, 47, 57, 0.08)',
+          controlItemBgActiveHover: isDark ? 'rgba(203, 123, 132, 0.16)' : 'rgba(140, 47, 57, 0.11)',
+        },
+        Segmented: {
+          trackBg: p.paperDeep,
+          itemSelectedBg: p.elevated,
+          itemSelectedColor: p.madder,
         },
         // Flat ink — no tinted button shadows on paper.
         Button: {

@@ -45,7 +45,10 @@
       "history": "歴史",
       "sociology": "社会学",
       "custom": "カスタム"
-    }
+    },
+    "autoMatch": "AIが登壇者を自動選出",
+    "browseAll": "全{{count}}人の思想家を見る",
+    "tryTopics": "テーマ例を試す"
   },
   "chat": {
     "inputPlaceholder": "質問する、または論点を絞る…",
@@ -141,7 +144,8 @@
     "updateFocus": "論点を更新",
     "moderatorSynthesizing": "ラウンド{{current}}/{{total}} — まとめ中…",
     "roundLabel": "第{{n}}ラウンド",
-    "roundsHint": "1ラウンド＝各パネリストが順に1回発言します"
+    "roundsHint": "1ラウンド＝各パネリストが順に1回発言します",
+    "doneSelecting": "決定"
   },
   "settings": {
     "title": "設定",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "シェアカード API",
     "shareCardEndpointHint": "シェアカードを生成するAPIエンドポイント。空欄で機能を非表示にします。",
     "clearData": "全データ削除",
-    "testConnectionHint": "API キーを入力するとテストできます"
+    "testConnectionHint": "API キーを入力するとテストできます",
+    "quickSetup": "モデル設定",
+    "allSettings": "すべての設定"
   },
   "shared": {
     "title": "共有された対話",

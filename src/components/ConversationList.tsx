@@ -38,6 +38,7 @@ interface ConversationListProps {
   activeId?: string;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
+  defaultCollapsed?: boolean;
 }
 
 function useIsMobile() {
@@ -50,7 +51,7 @@ function useIsMobile() {
   return isMobile;
 }
 
-export function ConversationList({ activeId, mobileOpen, onCloseMobile }: ConversationListProps) {
+export function ConversationList({ activeId, mobileOpen, onCloseMobile, defaultCollapsed = false }: ConversationListProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const lp = useLangPath();
@@ -61,7 +62,7 @@ export function ConversationList({ activeId, mobileOpen, onCloseMobile }: Conver
   const [editValue, setEditValue] = useState('');
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
   const isMobile = useIsMobile();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [searchQuery, setSearchQuery] = useState('');
 
   const getDisplayTitle = (conv: typeof conversations[0]) => {
@@ -196,6 +197,8 @@ export function ConversationList({ activeId, mobileOpen, onCloseMobile }: Conver
                 >
                   <Button
                     type="text"
+                    size="small"
+                    className="lt-history-more lt-reveal"
                     icon={<EllipsisOutlined />}
                     aria-label={`${t('nav.more')}: ${title}`}
                     title={t('nav.more')}

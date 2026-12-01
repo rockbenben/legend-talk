@@ -33,6 +33,9 @@ export function ParticipantsBar({
               <li className="lt-participant" key={char.id} data-speaking={isMulti && currentSpeaker === char.id}>
                 <Avatar emoji={char.avatar} color={char.color} size="xs" />
                 <span>{name}</span>
+                {isMulti && currentSpeaker === char.id && (
+                  <span className="lt-speaking-dot" aria-hidden="true" />
+                )}
                 {isMulti && !isGenerating && conversationCharIds.length > 2 && (
                   <Button
                     type="text"

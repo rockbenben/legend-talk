@@ -45,7 +45,10 @@
       "history": "Historia",
       "sociology": "Sociología",
       "custom": "Personalizados"
-    }
+    },
+    "autoMatch": "La IA elige los panelistas",
+    "browseAll": "Explorar los {{count}} pensadores",
+    "tryTopics": "Prueba un tema"
   },
   "chat": {
     "inputPlaceholder": "Pregunta o encauza el debate…",
@@ -146,7 +149,8 @@
     "updateFocus": "Actualizar enfoque",
     "moderatorSynthesizing": "Ronda {{current}}/{{total}} — resumiendo…",
     "roundLabel": "Ronda {{n}}",
-    "roundsHint": "Una ronda = cada participante interviene una vez, por turnos."
+    "roundsHint": "Una ronda = cada participante interviene una vez, por turnos.",
+    "doneSelecting": "Listo"
   },
   "settings": {
     "title": "Configuración",
@@ -201,7 +205,9 @@
     "shareCardEndpoint": "API de tarjetas",
     "shareCardEndpointHint": "Endpoint de la API para generar tarjetas. Dejar vacío para ocultar.",
     "clearData": "Eliminar todos los datos",
-    "testConnectionHint": "Añade una clave de API para activar la prueba"
+    "testConnectionHint": "Añade una clave de API para activar la prueba",
+    "quickSetup": "Configurar modelo",
+    "allSettings": "Todos los ajustes"
   },
   "shared": {
     "title": "Conversación compartida",

@@ -45,7 +45,10 @@
       "history": "歷史",
       "sociology": "社會學",
       "custom": "自訂"
-    }
+    },
+    "autoMatch": "AI 自動配對嘉賓",
+    "browseAll": "瀏覽全部 {{count}} 位思想家",
+    "tryTopics": "試試這些話題"
   },
   "chat": {
     "inputPlaceholder": "提問，或調整討論焦點…",
@@ -141,7 +144,8 @@
     "updateFocus": "更新焦點",
     "moderatorSynthesizing": "第 {{current}}/{{total}} 輪 — 總結中…",
     "roundLabel": "第 {{n}} 輪",
-    "roundsHint": "一輪 = 每位嘉賓依次發言一次。"
+    "roundsHint": "一輪 = 每位嘉賓依次發言一次。",
+    "doneSelecting": "選好了"
   },
   "settings": {
     "title": "設定",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "分享卡片 API",
     "shareCardEndpointHint": "產生分享卡片的 API 端點，填了才會顯示卡片匯出選項。",
     "clearData": "清除所有資料",
-    "testConnectionHint": "填入 API 金鑰後即可測試"
+    "testConnectionHint": "填入 API 金鑰後即可測試",
+    "quickSetup": "模型設定",
+    "allSettings": "全部設定"
   },
   "shared": {
     "title": "分享的對話",

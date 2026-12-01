@@ -100,54 +100,32 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
           ))}
         </div>
       </Space>
-      <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
+      <div className="lt-picker-list">
         {sorted.length === 0 ? (
           search ? (
             <div style={{ padding: 24, textAlign: 'center' }}>
-              {/* The wording has to match the ACTION, and the action here is
-                  "seat this person at the table" — the picker is only ever
-                  opened to add a panelist to an ongoing roundtable. The home
-                  page's registry button says "start a chat" because that is
-                  what it does; copying that label over here told the user they
-                  were about to open a private conversation, and clicking
-                  actually added them to the panel. */}
-              <Button type="primary" onClick={handleCustom}>{t('roundtable.addToRoundtable')} — {search}</Button>
+              <Button type="primary" className="lt-main-action" onClick={handleCustom}>{t('roundtable.addToRoundtable')} — {search}</Button>
             </div>
           ) : (
             <div style={{ padding: 24, textAlign: 'center' }}>{t('home.noMatch')}</div>
           )
         ) : (
           sorted.map((char) => (
-            // A real <button>, not a div with an onClick: the picker is the
-            // only way to add a panelist mid-roundtable, and a div click target
-            // is unreachable by keyboard and unannounced by screen readers.
             <button
               type="button"
               key={char.id}
+              className="lt-picker-item"
               onClick={() => handleSelect(char)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                width: '100%',
-                padding: '10px 24px',
-                cursor: 'pointer',
-                textAlign: 'start',
-                background: 'transparent',
-                border: 'none',
-                color: 'inherit',
-                font: 'inherit',
-              }}
             >
               <Avatar emoji={char.avatar} color={char.color} size="sm" />
               <span style={{ flex: 1, minWidth: 0 }}>
-                <Text className="display-serif lt-title" style={{ fontSize: 15 }}>
+                <Text className="display-serif lt-title" style={{ fontSize: 16 }}>
                   {t(`characters.${char.id}.name`)}
                 </Text>
                 <br />
                 <Text type="secondary" style={{ fontSize: 12 }}>{t(`characters.${char.id}.era`)}</Text>
               </span>
-              {favoriteCharacters.includes(char.id) && <StarFilled style={{ color: 'var(--ant-color-primary)' }} />}
+              {favoriteCharacters.includes(char.id) && <StarFilled style={{ color: 'var(--lt-madder)' }} />}
             </button>
           ))
         )}

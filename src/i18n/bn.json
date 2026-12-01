@@ -45,7 +45,10 @@
       "history": "ইতিহাস",
       "sociology": "সমাজবিজ্ঞান",
       "custom": "কাস্টম"
-    }
+    },
+    "autoMatch": "AI নিজেই বক্তা বেছে নেবে",
+    "browseAll": "সব {{count}} জন চিন্তাবিদ দেখুন",
+    "tryTopics": "একটি বিষয় চেষ্টা করুন"
   },
   "chat": {
     "inputPlaceholder": "প্রশ্ন করুন বা আলোচনার দিক ঠিক করুন…",
@@ -141,7 +144,8 @@
     "updateFocus": "আলোচনার কেন্দ্র বদলান",
     "moderatorSynthesizing": "রাউন্ড {{current}}/{{total}} — সারসংক্ষেপ…",
     "roundLabel": "রাউন্ড {{n}}",
-    "roundsHint": "একটি রাউন্ড = অংশগ্রহণকারীরা পালা করে একবার করে বোলেন।"
+    "roundsHint": "একটি রাউন্ড = অংশগ্রহণকারীরা পালা করে একবার করে বোলেন।",
+    "doneSelecting": "সম্পন্ন"
   },
   "settings": {
     "title": "সেটিংস",
@@ -196,7 +200,9 @@
     "shareCardEndpoint": "শেয়ার কার্ড API",
     "shareCardEndpointHint": "শেয়ার কার্ড তৈরির API এন্ডপয়েন্ট। খালি রাখলে লুকানো থাকবে।",
     "clearData": "সমস্ত ডেটা মুছুন",
-    "testConnectionHint": "পরীক্ষা চালু করতে API কী যোগ করুন"
+    "testConnectionHint": "পরীক্ষা চালু করতে API কী যোগ করুন",
+    "quickSetup": "মডেল সেটআপ",
+    "allSettings": "সব সেটিংস"
   },
   "shared": {
     "title": "শেয়ারকৃত কথোপকথন",

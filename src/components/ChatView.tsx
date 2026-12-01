@@ -817,7 +817,8 @@ export function ChatView({ conversationId }: ChatViewProps) {
                   className="lt-round-jump-pill"
                   onClick={() => {
                     stickToBottomRef.current = false;
-                    virtuosoRef.current?.scrollToIndex({ index, align: 'start', behavior: 'smooth' });
+                    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    virtuosoRef.current?.scrollToIndex({ index, align: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
                   }}
                 >
                   {t('roundtable.roundLabel', { n: roundNo })}

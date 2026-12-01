@@ -5,7 +5,7 @@ import { Input, Button, App } from 'antd';
 import { PlusOutlined, LinkOutlined, SearchOutlined, StarFilled } from '@ant-design/icons';
 import { CharacterCard } from './CharacterCard';
 import { CharacterEditor } from './CharacterEditor';
-import { presetCharacters } from '../characters/presets';
+import { DOMAIN_CATEGORIES, presetCharacters } from '../characters/presets';
 import { generateCharacter } from '../characters/generator';
 import { useSettingsStore } from '../stores/settings';
 import type { Character } from '../types';
@@ -17,25 +17,6 @@ interface CharacterGridProps {
   initialCategory?: string;
   inDrawer?: boolean;
 }
-
-const DOMAIN_CATEGORIES = [
-  'philosophy',
-  'technology',
-  'business',
-  'strategy',
-  'science',
-  'psychology',
-  'economics',
-  'history',
-  'politics',
-  'literature',
-  'art',
-  'finance',
-  'education',
-  'religion',
-  'sociology',
-  'custom',
-];
 
 const INITIAL_PAGE_SIZE = 24;
 

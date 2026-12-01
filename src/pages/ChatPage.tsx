@@ -19,7 +19,7 @@ import { Avatar } from '../components/Avatar';
 import { useConversationStore } from '../stores/conversations';
 import { useSettingsStore } from '../stores/settings';
 import { isProviderConfigured } from '../utils/prompt';
-import { presetCharacters } from '../characters/presets';
+import { DOMAIN_CATEGORIES, presetCharacters } from '../characters/presets';
 import { generateCharacter } from '../characters/generator';
 import { roundtableTemplates } from '../characters/templates';
 import { WIDE_COLUMN } from '../utils/layout';
@@ -30,7 +30,6 @@ import type { Character } from '../types';
 const MAX_PARTICIPANTS = 10;
 const ChatView = lazy(() => import('../components/ChatView').then((m) => ({ default: m.ChatView })));
 const STARTER_TEMPLATE_IDS = ['philosophy-debate', 'business-strategy', 'ai-tech', 'psychology-insights'] as const;
-const DISCOVERY_CATEGORIES = ['philosophy', 'technology', 'business', 'psychology', 'science', 'strategy', 'history', 'literature'] as const;
 
 export function ChatPage() {
   const { id } = useParams<{ id?: string }>();
@@ -436,7 +435,7 @@ export function ChatPage() {
                     </div>
                   </div>
                   <div className="lt-discovery-cats">
-                    {DISCOVERY_CATEGORIES.map((cat) => (
+                    {DOMAIN_CATEGORIES.map((cat) => (
                       <button
                         key={cat}
                         type="button"

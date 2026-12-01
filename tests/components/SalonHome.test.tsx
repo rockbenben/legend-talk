@@ -68,15 +68,19 @@ describe('Masthead QuickModelDrawer', () => {
 
 it('opens the requested registry category even if it was requested last time', async () => {
   renderApp();
-  const category = i18n.t('home.categories.philosophy');
-  const openPhilosophy = screen.getByRole('button', { name: category });
-  fireEvent.click(openPhilosophy);
+  const category = i18n.t('home.categories.art');
+  const homeRegistry = within(screen.getByRole('region', { name: i18n.t('home.registry') }));
+  const openArt = homeRegistry.getByRole('button', { name: category });
+  const homeCategories = homeRegistry.getAllByRole('button').filter((button) => button.classList.contains('lt-category-pill'));
+  fireEvent.click(openArt);
 
   const drawer = within(await screen.findByRole('dialog'));
+  const drawerCategories = within(drawer.getByRole('group', { name: i18n.t('home.categoryLabel') })).getAllByRole('button');
+  expect(homeCategories.map((button) => button.textContent)).toEqual(drawerCategories.slice(2).map((button) => button.textContent));
   expect(drawer.getByRole('button', { name: category, pressed: true })).toBeInTheDocument();
   fireEvent.click(drawer.getByRole('button', { name: i18n.t('home.categories.science') }));
   fireEvent.click(drawer.getByRole('button', { name: 'Close' }));
-  fireEvent.click(openPhilosophy);
+  fireEvent.click(openArt);
 
   expect(drawer.getByRole('button', { name: category, pressed: true })).toBeInTheDocument();
 });

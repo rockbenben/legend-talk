@@ -274,9 +274,10 @@ body::before {
 
 @media (max-width: 767px) {
   .lt-mobile-history { display: inline-flex; }
+  .lt-masthead-start { flex-shrink: 0; }
   .lt-masthead-start, .lt-masthead-tools { gap: 2px; }
   .ant-layout-header.lt-masthead { padding-inline: 10px; }
-  .lt-model-pill { max-width: 140px; padding: 0 9px; font-size: 12px; }
+  .lt-model-pill { min-inline-size: 0; max-width: 140px; padding: 0 9px; font-size: 12px; }
 }
 
 /* ── Sidebar History ────────────────────────────────────────────────── */
@@ -643,13 +644,11 @@ body::before {
 /* Category pills (Registry & Discovery) */
 .lt-category-pills {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  overflow-x: auto;
   padding-block: 2px 4px;
-  scrollbar-width: none;
 }
-.lt-category-pills::-webkit-scrollbar { display: none; }
 .lt-category-pill {
   display: inline-flex;
   align-items: center;

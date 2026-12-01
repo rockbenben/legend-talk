@@ -1,5 +1,24 @@
 import type { Character } from '../types';
 
+export const DOMAIN_CATEGORIES = [
+  'philosophy',
+  'technology',
+  'business',
+  'strategy',
+  'science',
+  'psychology',
+  'economics',
+  'history',
+  'politics',
+  'literature',
+  'art',
+  'finance',
+  'education',
+  'religion',
+  'sociology',
+  'custom',
+] as const;
+
 export const presetCharacters: Character[] = [
 
   // ── PHILOSOPHY ─────────────────────────────────────────────────────────────

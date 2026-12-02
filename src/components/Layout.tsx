@@ -1,18 +1,18 @@
 import { Link, Outlet, useMatch, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Layout as AntLayout, Dropdown, Button } from "antd";
 import { EllipsisOutlined, MenuOutlined, SettingOutlined } from "@ant-design/icons";
 import { useSettingsStore } from "../stores/settings";
 import { ensureLanguageLoaded, resolveSupported } from "../i18n";
 import { ThemeToggle } from "./ThemeToggle";
 import { LanguageToggle } from "./LanguageToggle";
-import { QuickModelDrawer } from "./QuickModelDrawer";
 import { isRtlLang } from "../utils/lang";
 import { isProviderConfigured } from "../utils/prompt";
 import { getAdapter } from "../adapters/registry";
 
 const { Header, Content } = AntLayout;
+const QuickModelDrawer = lazy(() => import("./QuickModelDrawer").then(m => ({ default: m.QuickModelDrawer })));
 
 export interface WorkspaceOutletContext {
   historyOpen: boolean;
@@ -73,7 +73,8 @@ export function Layout() {
   const defaultModel = useSettingsStore((s) => s.defaultModel);
   const isConfigured = useSettingsStore(isProviderConfigured);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [quickModelOpen, setQuickModelOpen] = useState(false);
+  // Keep the drawer mounted for its closing animation after the first visit.
+  const [quickModelOpen, setQuickModelOpen] = useState<boolean | null>(null);
   const workspace = useMatch(lang ? "/:lang/chat/:id?" : "/chat/:id?");
   const settings = useMatch(lang ? "/:lang/settings" : "/settings");
   const prefix = lang ? `/${lang}` : "";
@@ -198,6 +199,8 @@ export function Layout() {
             className="lt-model-pill"
             data-configured={isConfigured}
             onClick={outletContext.openQuickModel}
+            aria-haspopup="dialog"
+            aria-expanded={quickModelOpen === true}
             aria-label={`${t("settings.quickSetup")}: ${modelPillText}`}
             title={modelPillText}
           >
@@ -225,7 +228,11 @@ export function Layout() {
       <Content className="lt-layout-content">
         <Outlet context={outletContext} />
       </Content>
-      <QuickModelDrawer open={quickModelOpen} onClose={() => setQuickModelOpen(false)} />
+      {quickModelOpen !== null && (
+        <Suspense fallback={null}>
+          <QuickModelDrawer open={quickModelOpen} onClose={() => setQuickModelOpen(false)} />
+        </Suspense>
+      )}
     </AntLayout>
   );
 }

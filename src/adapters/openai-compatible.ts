@@ -1,5 +1,5 @@
 import type { LLMAdapter, ModelOption, ChatParams, ThinkingWire, EndpointOption } from '../types';
-import { parseSSE } from './sse';
+import { parseStreamEvents } from './sse';
 
 interface AdapterOpts {
   docsUrl?: string;
@@ -101,14 +101,9 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
       throw new Error(`[${response.status}] ${detail.replace(/平衡不足/g, '余额不足')}`);
     }
 
-    for await (const data of parseSSE(response)) {
-      try {
-        const parsed = JSON.parse(data);
-        const content = parsed.choices?.[0]?.delta?.content;
-        if (content) yield content;
-      } catch {
-        // skip malformed JSON
-      }
+    for await (const event of parseStreamEvents(response)) {
+      const content = event.choices?.[0]?.delta?.content;
+      if (typeof content === 'string' && content) yield content;
     }
   }
 

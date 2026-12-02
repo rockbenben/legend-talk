@@ -1,5 +1,5 @@
 import type { LLMAdapter, ChatParams, ModelOption } from '../types';
-import { parseSSE } from './sse';
+import { parseStreamEvents } from './sse';
 import { findProvider } from './providerCatalog.generated';
 import { resolveThinkingWire } from './thinking';
 
@@ -130,18 +130,9 @@ export class AnthropicAdapter implements LLMAdapter {
       throw new Error(`[${response.status}] ${detail.replace(/平衡不足/g, '余额不足')}`);
     }
 
-    for await (const data of parseSSE(response)) {
-      let parsed;
-      try {
-        parsed = JSON.parse(data);
-      } catch {
-        continue;
-      }
-      if (parsed?.type === 'error') {
-        throw new Error(parsed.error?.message || parsed.error?.type || 'Anthropic stream error');
-      }
-      if (parsed?.type === 'content_block_delta' && typeof parsed.delta?.text === 'string' && parsed.delta.text) {
-        yield parsed.delta.text;
+    for await (const event of parseStreamEvents(response)) {
+      if (event.type === 'content_block_delta' && typeof event.delta?.text === 'string' && event.delta.text) {
+        yield event.delta.text;
       }
     }
   }

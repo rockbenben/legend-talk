@@ -1,5 +1,5 @@
 import type { LLMAdapter, ChatParams, ModelOption } from '../types';
-import { parseSSE } from './sse';
+import { parseStreamEvents } from './sse';
 import { findProvider } from './providerCatalog.generated';
 import { resolveThinkingWire } from './thinking';
 
@@ -92,18 +92,12 @@ export class GeminiAdapter implements LLMAdapter {
       throw new Error(`[${response.status}] ${detail}`);
     }
 
-    for await (const data of parseSSE(response)) {
-      try {
-        const parsed = JSON.parse(data);
-        // ⚠ 拼接【全部】text part，不是取 parts[0]：官方允许把一条回复拆成多个
-        // 连续 text part，只取第一个 = 长输出被静默截断。
-        // thought:true 的 part 是思考摘要，不进正文。
-        const parts: Array<{ text?: string; thought?: boolean }> = parsed.candidates?.[0]?.content?.parts ?? [];
-        const delta = parts.filter((p) => !p.thought).map((p) => p.text ?? '').join('');
-        if (delta) yield delta;
-      } catch {
-        // skip malformed JSON
-      }
+    for await (const event of parseStreamEvents(response)) {
+      // Gemini may split one delta across several parts. Skip thought summaries.
+      const parts = event.candidates?.[0]?.content?.parts;
+      if (!Array.isArray(parts)) continue;
+      const delta = parts.filter(p => !p?.thought && typeof p?.text === 'string').map(p => p.text).join('');
+      if (delta) yield delta;
     }
   }
 

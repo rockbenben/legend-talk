@@ -103,3 +103,22 @@ export async function* parseSSE(response: Response): AsyncGenerator<string> {
     reader.releaseLock();
   }
 }
+
+/** A provider can fail after sending HTTP 200 and even after emitting text. */
+export async function* parseStreamEvents(response: Response) {
+  for await (const data of parseSSE(response)) {
+    let event;
+    try {
+      event = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    if (!event || typeof event !== 'object') continue;
+    if (event.error || event.type === 'error') {
+      const error = event.error;
+      const detail = typeof error === 'string' ? error : error?.message || error?.type;
+      throw new Error(detail || 'Provider stream error');
+    }
+    yield event;
+  }
+}

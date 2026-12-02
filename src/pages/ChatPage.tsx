@@ -2,7 +2,8 @@ import { useLangPath } from '../hooks/useLangPath';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Input, Button, Alert, App, Drawer } from 'antd';
+import type { TFunction } from 'i18next';
+import { Input, Button, Alert, App, Drawer, Spin } from 'antd';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
 import {
   ArrowRightOutlined,
@@ -14,13 +15,13 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { ConversationList } from '../components/ConversationList';
-import { CharacterGrid } from '../components/CharacterGrid';
 import { Avatar } from '../components/Avatar';
 import { useConversationStore } from '../stores/conversations';
 import { useSettingsStore } from '../stores/settings';
 import { isProviderConfigured } from '../utils/prompt';
 import { DOMAIN_CATEGORIES, presetCharacters } from '../characters/presets';
 import { generateCharacter } from '../characters/generator';
+import { ensureLanguageLoaded, resolveSupported } from '../i18n';
 import { roundtableTemplates } from '../characters/templates';
 import { WIDE_COLUMN } from '../utils/layout';
 import { isRtlLang } from '../utils/lang';
@@ -29,10 +30,40 @@ import type { Character } from '../types';
 
 const MAX_PARTICIPANTS = 10;
 const ChatView = lazy(() => import('../components/ChatView').then((m) => ({ default: m.ChatView })));
+const CharacterGrid = lazy(() => import('../components/CharacterGrid').then(m => ({ default: m.CharacterGrid })));
 const STARTER_TEMPLATE_IDS = ['philosophy-debate', 'business-strategy', 'ai-tech', 'psychology-insights'] as const;
 
+function resolveLineup(chars: string | null, category: string | null, translate: TFunction): string[] {
+  if (!chars) {
+    return presetCharacters.filter(c => category && c.domain.includes(category))
+      .slice(0, MAX_PARTICIPANTS).map(c => c.id);
+  }
+
+  const ids = new Set<string>();
+  for (const entry of chars.split(',')) {
+    const name = entry.trim();
+    if (!name) continue;
+    const lower = name.toLowerCase();
+    const found = presetCharacters.find(c =>
+      c.id === lower || translate(`characters.${c.id}.name`).toLowerCase() === lower,
+    );
+    if (found) {
+      ids.add(found.id);
+    } else {
+      const custom = generateCharacter(name);
+      if (!presetCharacters.some(c => c.id === custom.id)) {
+        presetCharacters.push(custom);
+        useSettingsStore.getState().saveCustomCharacter({ ...custom, displayName: name });
+      }
+      ids.add(custom.id);
+    }
+    if (ids.size === MAX_PARTICIPANTS) break;
+  }
+  return [...ids];
+}
+
 export function ChatPage() {
-  const { id } = useParams<{ id?: string }>();
+  const { id, lang } = useParams<{ id?: string; lang?: string }>();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const lp = useLangPath();
@@ -49,43 +80,37 @@ export function ChatPage() {
 
   const charsParam = searchParams.get('chars');
   const categoryParam = searchParams.get('category');
+  const chatPath = lp('/chat');
 
   useEffect(() => {
-    if (id) return;
-    if (!charsParam && !categoryParam) return;
-
-    let charIds: string[] = [];
-
-    if (charsParam) {
-      const names = charsParam.split(',').map((s) => s.trim()).filter(Boolean);
-      for (const name of names) {
-        if (charIds.length >= MAX_PARTICIPANTS) break;
-        const lower = name.toLowerCase();
-        const found = presetCharacters.find(
-          (p) => p.id === lower || t(`characters.${p.id}.name`).toLowerCase() === lower || t(`characters.${p.id}.name`) === name,
-        );
-        if (found) {
-          if (!charIds.includes(found.id)) charIds.push(found.id);
-        } else {
-          const custom = generateCharacter(name);
-          if (!presetCharacters.find((c) => c.id === custom.id)) presetCharacters.push(custom);
-          useSettingsStore.getState().saveCustomCharacter({ ...custom, displayName: name });
-          if (!charIds.includes(custom.id)) charIds.push(custom.id);
-        }
+    if (id || (!charsParam && !categoryParam)) return;
+    if (lang && (lang === 'cimode' || !(i18n.options.supportedLngs || []).includes(lang))) return;
+    const settings = useSettingsStore.persist;
+    const history = useConversationStore.persist;
+    let active = true;
+    const openLineup = async () => {
+      // Creating a conversation writes the whole history. An early write can
+      // replace saved history while IndexedDB is still reading it.
+      if (!settings.hasHydrated() || !history.hasHydrated()) return;
+      const language = lang ?? resolveSupported(useSettingsStore.getState().language);
+      await ensureLanguageLoaded(language);
+      if (!active) return;
+      active = false;
+      const ids = resolveLineup(charsParam, categoryParam, i18n.getFixedT(language));
+      if (ids.length) {
+        const convId = createConversation(ids.length === 1 ? 'single' : 'roundtable', ids);
+        navigate(`${chatPath}/${convId}`, { replace: true });
       }
-    } else if (categoryParam) {
-      charIds = presetCharacters
-        .filter((c) => c.domain.includes(categoryParam))
-        .map((c) => c.id)
-        .slice(0, MAX_PARTICIPANTS);
-    }
-
-    if (charIds.length === 0) return;
-
-    const type = charIds.length === 1 ? 'single' : 'roundtable';
-    const convId = createConversation(type, charIds);
-    navigate(lp(`/chat/${convId}`), { replace: true });
-  }, [id, charsParam, categoryParam, createConversation, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
+    };
+    const offSettings = settings.onFinishHydration(openLineup);
+    const offHistory = history.onFinishHydration(openLineup);
+    void openLineup();
+    return () => {
+      active = false;
+      offSettings();
+      offHistory();
+    };
+  }, [id, lang, chatPath, charsParam, categoryParam, createConversation, navigate, i18n]);
 
   const activeId = useConversationStore((s) =>
     id && s.conversations.some((c) => c.id === id) ? id : undefined,
@@ -511,14 +536,16 @@ export function ChatPage() {
           ) : null
         }
       >
-        <CharacterGrid
-          key={registryRequest.key}
-          inDrawer
-          initialCategory={registryRequest.category}
-          onStartChat={handleStartChat}
-          onSelect={handleSelect}
-          selectedIds={selectedIds}
-        />
+        <Suspense fallback={<Spin aria-label={t('home.registry')} />}>
+          <CharacterGrid
+            key={registryRequest.key}
+            inDrawer
+            initialCategory={registryRequest.category}
+            onStartChat={handleStartChat}
+            onSelect={handleSelect}
+            selectedIds={selectedIds}
+          />
+        </Suspense>
       </Drawer>
     </div>
   );

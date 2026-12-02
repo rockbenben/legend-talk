@@ -54,11 +54,13 @@ export function QuickModelDrawer({ open, onClose }: QuickModelDrawerProps) {
       probeAbortRef.current = null;
     };
   }, [
+    open,
     settings.defaultProvider,
     settings.defaultModel,
     settings.thinkingLevel,
     settings.customBaseUrl,
     settings.corsProxy,
+    settings.corsEnabled[settings.defaultProvider],
     apiKey,
     baseUrl,
   ]);

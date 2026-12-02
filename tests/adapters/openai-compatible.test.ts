@@ -32,6 +32,16 @@ describe('OpenAICompatibleAdapter', () => {
     expect(adapter.models[0].id).toBe('test-model');
   });
 
+  it('preserves partial text and reports an upstream error delivered inside a 200 stream', async () => {
+    vi.stubGlobal('fetch', mockFetchStream([
+      'data: {"choices":[{"delta":{"content":"First"}}]}\n\n',
+      'data: {"error":{"message":"Provider interrupted the reply"}}\n\n',
+    ]));
+    const reply = adapter.chat({ messages: [{ role: 'user', content: 'hi' }], model: 'test-model', apiKey: 'test' });
+    await expect(reply.next()).resolves.toEqual({ value: 'First', done: false });
+    await expect(reply.next()).rejects.toThrow('Provider interrupted the reply');
+  });
+
   it('streams chat response tokens', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = mockFetchStream([

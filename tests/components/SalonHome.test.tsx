@@ -1,4 +1,5 @@
-import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { App as AntApp } from 'antd';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '../../src/components/Layout';
@@ -9,6 +10,7 @@ import { useConversationStore } from '../../src/stores/conversations';
 import { useSettingsStore } from '../../src/stores/settings';
 import * as registry from '../../src/adapters/registry';
 import i18n from '../../src/i18n';
+import { persistStorage } from '../../src/utils/persistStorage';
 
 beforeEach(async () => {
   useConversationStore.setState(useConversationStore.getInitialState());
@@ -66,6 +68,38 @@ describe('Masthead QuickModelDrawer', () => {
   });
 });
 
+it('opens a localized lineup once after stored conversations are available', async () => {
+  const read = persistStorage.getItem.bind(persistStorage);
+  let finishRead!: (value: string) => void;
+  const delayedRead = new Promise<string>(resolve => { finishRead = resolve; });
+  vi.spyOn(persistStorage, 'getItem').mockImplementation(name =>
+    name === 'legend-talk-conversations' ? delayedRead : read(name),
+  );
+  const hydration = useConversationStore.persist.rehydrate();
+  render(
+    <StrictMode>
+      <MemoryRouter initialEntries={['/ja/chat?chars=ソクラテス,confucius']}>
+        <AntApp><Routes>
+          <Route path="/:lang" element={<Layout />}>
+            <Route path="chat/:id?" element={<ChatPage />} />
+          </Route>
+        </Routes></AntApp>
+      </MemoryRouter>
+    </StrictMode>,
+  );
+  const beforeHydration = useConversationStore.getState().conversations.length;
+  const saved = { id: 'saved', type: 'single', characters: ['socrates'], messages: [], createdAt: 1, updatedAt: 1 };
+  await act(async () => {
+    finishRead(JSON.stringify({ version: 0, state: { conversations: [saved] } }));
+    await hydration;
+  });
+  expect(beforeHydration).toBe(0);
+  await waitFor(() => expect(useConversationStore.getState().conversations).toMatchObject([
+    { type: 'roundtable', characters: ['socrates', 'confucius'] }, { id: 'saved' },
+  ]));
+  expect(useSettingsStore.getState().customCharacters).toHaveLength(0);
+});
+
 it('opens the requested registry category even if it was requested last time', async () => {
   renderApp();
   const category = i18n.t('home.categories.art');
@@ -75,7 +109,7 @@ it('opens the requested registry category even if it was requested last time', a
   fireEvent.click(openArt);
 
   const drawer = within(await screen.findByRole('dialog'));
-  const drawerCategories = within(drawer.getByRole('group', { name: i18n.t('home.categoryLabel') })).getAllByRole('button');
+  const drawerCategories = within(await drawer.findByRole('group', { name: i18n.t('home.categoryLabel') })).getAllByRole('button');
   expect(homeCategories.map((button) => button.textContent)).toEqual(drawerCategories.slice(2).map((button) => button.textContent));
   expect(drawer.getByRole('button', { name: category, pressed: true })).toBeInTheDocument();
   fireEvent.click(drawer.getByRole('button', { name: i18n.t('home.categories.science') }));

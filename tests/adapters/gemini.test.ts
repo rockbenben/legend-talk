@@ -25,6 +25,15 @@ async function run(model: string, thinkingLevel?: ThinkingLevel, messages = [{ r
 }
 
 describe('GeminiAdapter', () => {
+  it('reports a provider error in an otherwise successful HTTP stream', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sse([
+      'invalid JSON',
+      JSON.stringify({ error: { code: 503, message: 'Model temporarily unavailable' } }),
+    ])));
+    const reply = adapter.chat({ messages: [{ role: 'user', content: 'hi' }], model: 'gemini-4-hydrogen', apiKey: 'test' });
+    await expect(reply.next()).rejects.toThrow('Model temporarily unavailable');
+  });
+
   it.each(['gemma-4-31b-it', 'gemma-4-26b-a4b-it'])('shows Min for stored Gemini tiers that send minimal on %s', async (model) => {
     expect(canDisableThinking('gemini', model)).toBe(false);
     for (const tier of ['low', 'medium'] as const) {

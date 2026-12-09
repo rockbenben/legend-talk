@@ -137,10 +137,17 @@ describe('AnthropicAdapter', () => {
     expect(body.thinking.budget_tokens).toBeLessThan(body.max_tokens);
   });
 
-  it('sends explicit disabled on adaptive models when thinking is off (server default is ON)', async () => {
-    const body = await chatBody('claude-sonnet-5');
-    expect(body.thinking).toEqual({ type: 'disabled' });
-    expect(body.output_config).toBeUndefined();
+  it('defaults unlisted models to Auto (omits thinking) and sends explicit disabled when thinking is off', async () => {
+    const autoBody = await chatBody('claude-sonnet-5');
+    expect(autoBody.thinking).toBeUndefined();
+    expect(autoBody.output_config).toBeUndefined();
+
+    const offBody = await chatBody('claude-sonnet-5', 'off');
+    expect(offBody.thinking).toEqual({ type: 'disabled' });
+    expect(offBody.output_config).toBeUndefined();
+
+    const listedDefaultOff = await chatBody('claude-haiku-5-5');
+    expect(listedDefaultOff.thinking).toEqual({ type: 'disabled' });
   });
 
   it('omits thinking entirely on budget-generation models when off', async () => {

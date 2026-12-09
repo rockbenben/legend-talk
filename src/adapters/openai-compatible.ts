@@ -1,5 +1,6 @@
-import type { LLMAdapter, ModelOption, ChatParams, ThinkingWire, EndpointOption } from '../types';
+import type { LLMAdapter, ModelOption, ChatParams, ThinkingWire, ThinkingWireRule, EndpointOption } from '../types';
 import { parseStreamEvents } from './sse';
+import { resolveThinkingWire, resolveThinkingWireSpec } from './thinking';
 
 interface AdapterOpts {
   docsUrl?: string;
@@ -13,6 +14,7 @@ interface AdapterOpts {
    * 它自己的 thinkingWire —— 同一家的形态可以逐 SKU 不同，拿这个套上去会 4xx。
    */
   fallbackThinkingWire?: ThinkingWire;
+  thinkingWireIf?: readonly ThinkingWireRule[];
   /** 开箱默认型号，随目录下发；见 LLMAdapter.defaultModel 的注释。 */
   defaultModel?: string;
 }
@@ -25,6 +27,7 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
   hidden?: boolean;
   endpoints?: EndpointOption[];
   private fallbackThinkingWire?: ThinkingWire;
+  private thinkingWireIf?: readonly ThinkingWireRule[];
   private opts?: AdapterOpts;
 
   constructor(
@@ -42,6 +45,7 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
     this.hidden = opts?.hidden;
     this.endpoints = opts?.endpoints;
     this.fallbackThinkingWire = opts?.fallbackThinkingWire;
+    this.thinkingWireIf = opts?.thinkingWireIf;
   }
 
   /**
@@ -50,8 +54,7 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
    * 没有形态时（已知不思考，或这家没有已知形态）返回 false。
    */
   supportsThinking(model: string): boolean {
-    const modelOpt = this.models.find((m) => m.id === model);
-    return Boolean(modelOpt ? modelOpt.thinkingWire : this.fallbackThinkingWire);
+    return Boolean(resolveThinkingWireSpec(this.models, this.fallbackThinkingWire, model, this.thinkingWireIf));
   }
 
   /** Same provider on a different host — a regional endpoint the user picked,
@@ -76,9 +79,9 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
     // 思考参数：逐 SKU 查表，没有条目就一个字段都不发。
     // 清单内的 SKU 用它自己的形态；用户手填的未列出 SKU 能力未知，退到本
     // provider 的通用形态（fallbackThinkingWire）—— 与 web-tools 的三路门控一致。
-    const modelOpt = this.models.find((m) => m.id === params.model);
-    const wire = modelOpt ? modelOpt.thinkingWire : this.fallbackThinkingWire;
-    const slot = wire?.[params.thinkingLevel ?? 'off'];
+    const isListed = this.models.some((m) => m.id === params.model);
+    const level = params.thinkingLevel ?? (isListed ? 'off' : 'auto');
+    const slot = resolveThinkingWire(this.models, this.fallbackThinkingWire, params.model, level, this.thinkingWireIf);
     if (slot) Object.assign(body, slot);
 
     const response = await fetch(url, {

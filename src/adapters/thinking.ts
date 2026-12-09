@@ -1,4 +1,4 @@
-import type { ModelOption, ThinkingLevel, ThinkingWire } from '../types';
+import type { ModelOption, ThinkingLevel, ThinkingWire, ThinkingWireRule } from '../types';
 import { findProvider } from './providerCatalog.generated';
 
 /**
@@ -14,15 +14,38 @@ import { findProvider } from './providerCatalog.generated';
  *
  * 返回 undefined 与返回 {} 等价，调用方一律 `...(x ?? {})` 展开。
  */
+/** 判断当前模型是否为目录之外的用户手填自定义模型。 */
+export function isCustomModel(providerId: string | undefined, model: string | undefined): boolean {
+  if (!providerId || !model) return false;
+  const p = findProvider(providerId);
+  return Boolean(p && !p.models.some((m) => m.id === model));
+}
+
+/** 按「在册模型 → thinkingWireIf 条件规则 → provider 级兜底」解析思考形态表。 */
+export function resolveThinkingWireSpec(
+  models: readonly ModelOption[],
+  fallback: ThinkingWire | undefined,
+  model: string,
+  rules?: readonly ThinkingWireRule[],
+): ThinkingWire | undefined {
+  const listed = models.find((m) => m.id === model);
+  if (listed) return listed.thinkingWire;
+  const rule = rules?.find((r) => new RegExp(r.pattern).test(model));
+  return rule ? rule.wire : fallback;
+}
+
 export function resolveThinkingWire(
   models: readonly ModelOption[],
   fallback: ThinkingWire | undefined,
   model: string,
   level: ThinkingLevel,
+  rules?: readonly ThinkingWireRule[],
 ): Record<string, unknown> | undefined {
   const listed = models.find((m) => m.id === model);
-  const wire = listed ? listed.thinkingWire : fallback;
-  return wire?.[level];
+  if (!listed && level === 'auto') return undefined;
+  const wire = resolveThinkingWireSpec(models, fallback, model, rules);
+  const effectiveLevel = listed && level === 'auto' ? 'off' : level;
+  return wire?.[effectiveLevel];
 }
 
 /**
@@ -55,10 +78,17 @@ function isRealOff(wire: Record<string, unknown> | undefined): boolean {
  */
 export function isBinaryThinkingModel(providerId: string | undefined, model?: string): boolean {
   const p = providerId ? findProvider(providerId) : undefined;
-  const sku = p && model ? p.models.find((m) => m.id === model) : undefined;
+  if (!p) return false;
   // 清单内用它自己那份（没有形态 = 压根不发思考参数，不算二元）；
-  // 清单外退到 provider 级形态 —— 手填的 id 在那一档上同样是摆设。
-  const wire = sku ? sku.thinkingWire : p?.thinkingWire;
+  // 清单外依次匹配 thinkingWireIf → provider 级形态。
+  const wire = model
+    ? resolveThinkingWireSpec(
+        p.models as readonly ModelOption[],
+        p.thinkingWire as ThinkingWire | undefined,
+        model,
+        (p as { thinkingWireIf?: readonly ThinkingWireRule[] }).thinkingWireIf,
+      )
+    : (p.thinkingWire as ThinkingWire | undefined);
   if (!wire) return false;
   const slots = (['low', 'medium', 'high'] as const).map((l) => JSON.stringify(wire[l] ?? null));
   return slots[0] === slots[1] && slots[1] === slots[2];
@@ -71,11 +101,20 @@ export function isBinaryThinkingModel(providerId: string | undefined, model?: st
  * 由 canDisableThinking 决定标签写「关闭」还是「最低」。
  */
 export function thinkingSelectValue(providerId: string | undefined, model: string | undefined, level: ThinkingLevel): 'off' | 'on' | ThinkingLevel {
+  if (level === 'auto') return isCustomModel(providerId, model) ? 'auto' : 'off';
   if (level === 'off') return 'off';
   if (isBinaryThinkingModel(providerId, model)) return 'on';
   const clamped = clampThinkingLevel(providerId, model, level);
   if (clamped === level) return level;
-  const wire = providerId && findProvider(providerId)?.models.find((m) => m.id === model)?.thinkingWire;
+  const p = providerId ? findProvider(providerId) : undefined;
+  const wire = p && model
+    ? resolveThinkingWireSpec(
+        p.models as readonly ModelOption[],
+        p.thinkingWire as ThinkingWire | undefined,
+        model,
+        (p as { thinkingWireIf?: readonly ThinkingWireRule[] }).thinkingWireIf,
+      )
+    : undefined;
   // Some stored tiers (e.g. Gemma Low and Medium) send the same value as Min.
   return wire && wire.off && JSON.stringify(wire[level]) === JSON.stringify(wire.off) ? 'off' : clamped;
 }
@@ -101,11 +140,14 @@ export function canDisableThinking(providerId: string | undefined, model?: strin
   const p = providerId ? findProvider(providerId) : undefined;
   if (!p) return true; // 目录里没有的本地条目按「能关」处理 —— 它们的形态里确实带着真正的关闭值
   if (model) {
-    const sku = p.models.find((m) => m.id === model);
-    if (sku) {
-      if (!sku.thinkingWire) return true; // 压根不发思考参数，控件本来就不显示，无所谓关不关
-      return isRealOff(sku.thinkingWire.off);
-    }
+    const wire = resolveThinkingWireSpec(
+      p.models as readonly ModelOption[],
+      p.thinkingWire as ThinkingWire | undefined,
+      model,
+      (p as { thinkingWireIf?: readonly ThinkingWireRule[] }).thinkingWireIf,
+    );
+    if (!wire) return true; // 压根不发思考参数，控件本来就不显示，无所谓关不关
+    return isRealOff(wire.off);
   }
   return p.canDisableThinking !== false;
 }
@@ -140,6 +182,7 @@ export function selectableThinkingLevels(providerId: string | undefined, model?:
  * canDisableThinking 决定标签写「关闭」还是「最低」。
  */
 export function clampThinkingLevel(providerId: string | undefined, model: string | undefined, level: ThinkingLevel): ThinkingLevel {
+  if (level === 'auto') return isCustomModel(providerId, model) ? 'auto' : 'off';
   if (level === 'off' || !model) return level;
   const levels = selectableThinkingLevels(providerId, model);
   if (levels.includes(level)) return level;

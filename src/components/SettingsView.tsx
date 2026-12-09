@@ -7,7 +7,8 @@ const { CheckableTag } = Tag;
 import { ArrowLeftOutlined, EditOutlined, DeleteOutlined, PlusOutlined, ImportOutlined, ExportOutlined, ShareAltOutlined, ApiOutlined, SettingOutlined, UsergroupAddOutlined, DatabaseOutlined, DownOutlined, CheckCircleOutlined, LoadingOutlined } from '@ant-design/icons';
 import { useSettingsStore } from '../stores/settings';
 import { getAllAdapters, getAdapter, PROVIDER_GROUPS, CUSTOM_ENDPOINTS } from '../adapters/registry';
-import { canDisableThinking, isBinaryThinkingModel, thinkingSelectValue, selectableThinkingLevels } from '../adapters/thinking';
+import { canDisableThinking, isBinaryThinkingModel, isCustomModel, thinkingSelectValue, selectableThinkingLevels } from '../adapters/thinking';
+import type { ThinkingLevel } from '../types';
 import { resolveProvider, probeConnection, proxyWouldServe, isProviderConfigured, isOfficialUrl } from '../utils/prompt';
 import { getStorageUsage } from '../utils/storage';
 import { downloadFile } from '../utils/export';
@@ -61,6 +62,7 @@ export function SettingsView() {
   const currentAdapter = getAdapter(settings.defaultProvider);
   // 当前【这个型号】有没有「关闭思考」这一档 —— 没有的话最低档仍在推理、仍在计费。
   // 逐 SKU 判：同一家里可以两种能力都有（openai 的 luna 收 none、astra 只到 low）。
+  const thinkingIsCustom = isCustomModel(settings.defaultProvider, settings.defaultModel);
   const thinkingCanDisable = canDisableThinking(settings.defaultProvider, settings.defaultModel);
   // 该型号真有的档（目录逐型号下发）+ 存值的钳位 —— 显示的必须等于线上真发的那一档。
   const thinkingLevels = selectableThinkingLevels(settings.defaultProvider, settings.defaultModel);
@@ -349,6 +351,7 @@ export function SettingsView() {
         </Form.Item>
         {(currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true) && (() => {
           const thinkingOptions = [
+            ...(thinkingIsCustom ? [{ value: 'auto', label: t('settings.thinkingAuto') }] : []),
             { value: 'off', label: thinkingCanDisable ? t('settings.thinkingOff') : t('settings.thinkingMin') },
             ...(thinkingBinary
               ? [{ value: 'on', label: t('settings.thinkingOn') }]
@@ -360,21 +363,21 @@ export function SettingsView() {
           return (
             <Form.Item
               label={t('settings.thinkingLevel')}
-              extra={thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
+              extra={thinkingLevelValue === 'auto' ? t('settings.thinkingLevelHintAuto') : thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
             >
               {thinkingOptions.length <= 4 ? (
                 <Segmented
                   block
                   aria-label={t('settings.thinkingLevel')}
                   value={thinkingLevelValue}
-                  onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
+                  onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as ThinkingLevel)}
                   options={thinkingOptions}
                 />
               ) : (
                 <Select
                   aria-label={t('settings.thinkingLevel')}
                   value={thinkingLevelValue}
-                  onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
+                  onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as ThinkingLevel)}
                   options={thinkingOptions}
                 />
               )}

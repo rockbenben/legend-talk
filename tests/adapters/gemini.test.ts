@@ -88,8 +88,9 @@ describe('GeminiAdapter', () => {
     expect((await run('gemini-3.5-flash-lite', 'medium')).body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
   });
 
-  it('用户手填的未列出 SKU 退到 provider 级档位 —— 与上游的 custom 分支一致', async () => {
-    // Gemini 全系都思考，未列出的 SKU 也不例外；省略反而会落到服务端默认档位。
+  it('用户手填的未列出 SKU 默认 auto 省略思考参数；显式挡位退到 provider 级形态', async () => {
+    expect((await run('gemini-experimental-whatever')).body.generationConfig).toBeUndefined();
+    expect((await run('gemini-experimental-whatever', 'auto')).body.generationConfig).toBeUndefined();
     const { body } = await run('gemini-experimental-whatever', 'high');
     expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'high' });
     expect((await run('gemini-experimental-whatever', 'off')).body.generationConfig.thinkingConfig).toEqual({

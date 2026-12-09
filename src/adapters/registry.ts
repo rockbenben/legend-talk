@@ -52,6 +52,7 @@ function fromCatalog(key: string, opts: FromCatalogOpts): OpenAICompatibleAdapte
     apiKeyUrl: p.apiKeyUrl,
     ...(p.defaultModel ? { defaultModel: p.defaultModel } : {}),
     fallbackThinkingWire: p.thinkingWire,
+    ...(p.thinkingWireIf ? { thinkingWireIf: p.thinkingWireIf } : {}),
     group: opts.group,
     // 目录 hidden：默认选择器过滤，行为层照常（已存配置/导入/解析不受影响）。
     ...(p.hidden ? { hidden: true as const } : {}),

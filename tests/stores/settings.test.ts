@@ -73,11 +73,22 @@ describe('settingsStore', () => {
   });
 
   it('setThinkingLevel works for all values', () => {
-    const levels: Array<'off' | 'low' | 'medium' | 'high'> = ['off', 'low', 'medium', 'high'];
+    const levels: Array<'auto' | 'off' | 'low' | 'medium' | 'high'> = ['auto', 'off', 'low', 'medium', 'high'];
     for (const level of levels) {
       useSettingsStore.getState().setThinkingLevel(level);
       expect(useSettingsStore.getState().thinkingLevel).toBe(level);
     }
+  });
+
+  it('switches thinkingLevel between off and auto when crossing listed vs custom models', () => {
+    const s = () => useSettingsStore.getState();
+    s().setThinkingLevel('high');
+    s().setDefaultModel('my-custom-model');
+    expect(s().thinkingLevel).toBe('auto');
+    expect(s().thinkingByProvider.deepseek).toBe('auto');
+    s().setDefaultModel('deepseek-v4-pro');
+    expect(s().thinkingLevel).toBe('off');
+    expect(s().thinkingByProvider.deepseek).toBe('off');
   });
 
   describe('per-provider memory', () => {

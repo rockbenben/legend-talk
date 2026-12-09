@@ -1,7 +1,7 @@
 import { getAdapter, getAllAdapters, PROVIDER_ID_MIGRATIONS, PROXY_BY_DEFAULT } from '../../src/adapters/registry';
 import { PROVIDER_CATALOG } from '../../src/adapters/providerCatalog.generated';
 import { OpenAICompatibleAdapter } from '../../src/adapters/openai-compatible';
-import { canDisableThinking, clampThinkingLevel, isBinaryThinkingModel, selectableThinkingLevels, thinkingSelectValue } from '../../src/adapters/thinking';
+import { canDisableThinking, clampThinkingLevel, isBinaryThinkingModel, isCustomModel, selectableThinkingLevels, thinkingSelectValue } from '../../src/adapters/thinking';
 
 describe('PROVIDER_ID_MIGRATIONS', () => {
   it('每个 target 都是现存的 adapter id，每个 key 都已不存在', () => {
@@ -217,10 +217,18 @@ describe('思考控件的两条界面不变量', () => {
     }
   });
 
-  it('手填的 SKU 退回 provider 级保守值', () => {
+  it('手填的 SKU 按实际解析出的线格式判能否关闭（含 thinkingWireIf 规则）', () => {
     for (const p of PROVIDER_CATALOG) {
-      expect(canDisableThinking(p.key, 'hand-typed-unknown-sku'), `${p.key}：未在册的型号应等于 provider 级判据`).toBe(p.canDisableThinking !== false);
+      const expected = p.thinkingWire ? realOffValue(p.thinkingWire.off) : true;
+      expect(canDisableThinking(p.key, 'hand-typed-unknown-sku'), `${p.key}：未命中规则的自定义型号应与 fallback off 槽一致`).toBe(expected);
+      expect(isCustomModel(p.key, 'hand-typed-unknown-sku')).toBe(true);
+      expect(thinkingSelectValue(p.key, 'hand-typed-unknown-sku', 'auto')).toBe('auto');
+      expect(clampThinkingLevel(p.key, 'hand-typed-unknown-sku', 'auto')).toBe('auto');
     }
+    expect(canDisableThinking('moonshot', 'kimi-k3-20991231')).toBe(false);
+    expect(canDisableThinking('alibaba', 'glm-5.3-20991231')).toBe(false);
+    expect(canDisableThinking('claude', 'claude-fable-5-20260609')).toBe(false);
+    expect(canDisableThinking('claude', 'claude-sonnet-5-20260101')).toBe(true);
   });
 });
 

@@ -339,7 +339,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { label: "International (Z.ai)", url: "https://api.z.ai/api/paas/v4/chat/completions", baseUrl: "https://api.z.ai/api/paas/v4" },
     ],
     models: [
-      { id: "glm-5.3", name: "GLM-5.3", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
+      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
       { id: "glm-5.3-flash", name: "GLM-5.3 Flash", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
       { id: "glm-5.3-flashx", name: "GLM-5.3 FlashX", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
     ],
@@ -354,7 +354,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "MiniMax-M3.1-Flash",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"}},"medium":{"thinking":{"type":"adaptive"}},"high":{"thinking":{"type":"adaptive"}}},
+    thinkingWire: {"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"}},
     endpoints: [
       { label: "Mainland (CN)", url: "https://api.minimax.cn/v1/chat/completions", baseUrl: "https://api.minimax.cn/v1" },
       { label: "Mainland (CN, legacy)", url: "https://api.minimaxi.com/v1/chat/completions", baseUrl: "https://api.minimaxi.com/v1" },
@@ -362,7 +362,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     ],
     models: [
       { id: "MiniMax-M3.1-Flash", name: "MiniMax M3.1 Flash", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"}} },
-      { id: "MiniMax-M3", name: "MiniMax M3", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"}},"medium":{"thinking":{"type":"adaptive"}},"high":{"thinking":{"type":"adaptive"}}} },
+      { id: "MiniMax-M4", name: "MiniMax M4", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"}} },
     ],
   },
   {
@@ -382,6 +382,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     models: [
       { id: "step-3.5-flash", name: "Step 3.5 Flash" },
       { id: "step-3.7-flash", name: "Step 3.7 Flash", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "step-5", name: "Step 5", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
     ],
   },
   {
@@ -512,6 +513,8 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, effortLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
       { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning (free)" },
       { id: "minimax/minimax-m3", name: "MiniMax M3", thinking: true, thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
+      { id: "minimax/minimax-m4", name: "MiniMax M4", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
+      { id: "z-ai/glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
     ],
   },
   {
@@ -541,6 +544,8 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
       { id: "kimi-k3", name: "Kimi K3" },
       { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
+      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
+      { id: "qwen3.8-max", name: "Qwen3.8 Max" },
     ],
   },
   {
@@ -559,17 +564,18 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     models: [
       { id: "muse-spark-1.3-contributor", name: "Muse Spark 1.3 Contributor" },
       { id: "mimo-v2.6-flash", name: "MiMo V2.6 Flash" },
-      { id: "hy3", name: "Hy3" },
+      { id: "hy4-flash", name: "Hy4 Flash" },
       { id: "hy4", name: "Hy4" },
       { id: "qwen3.8-flash", name: "Qwen3.8 Flash" },
       { id: "glm-5.3-flash", name: "GLM 5.3 Flash" },
       { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
       { id: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash" },
-      { id: "minimax-m3", name: "MiniMax M3" },
+      { id: "minimax-m4", name: "MiniMax M4" },
       { id: "qwen3.7-plus", name: "Qwen3.7 Plus" },
       { id: "mimo-v2.6-pro", name: "MiMo V2.6 Pro" },
+      { id: "step-5", name: "Step 5" },
       { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
-      { id: "glm-5.3", name: "GLM 5.3" },
+      { id: "glm-5.4", name: "GLM 5.4" },
       { id: "qwen3.8-max", name: "Qwen3.8 Max" },
       { id: "kimi-k3", name: "Kimi K3" },
       { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
@@ -586,7 +592,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     canDisableThinking: false,
     directBlocked: true,
     thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}},
-    thinkingWireIf: [{"pattern":"minimax-m3","wire":{"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"}},"medium":{"thinking":{"type":"adaptive"}},"high":{"thinking":{"type":"adaptive"}}}},{"pattern":"glm-5\\.3|kimi-k3","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}}],
+    thinkingWireIf: [{"pattern":"glm-5\\.[34]|kimi-k3","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}}],
     endpoints: [
       { label: "Mainland (CN)", url: "https://tokenhub.tencentmaas.com/v1/chat/completions", baseUrl: "https://tokenhub.tencentmaas.com/v1" },
       { label: "International", url: "https://tokenhub-intl.tencentmaas.com/v1/chat/completions", baseUrl: "https://tokenhub-intl.tencentmaas.com/v1" },
@@ -597,10 +603,11 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { id: "hy3", name: "Hunyuan hy3", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
       { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
       { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "glm-5.3", name: "GLM-5.3", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
+      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
       { id: "kimi-k3", name: "Kimi K3", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
       { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
-      { id: "minimax-m3", name: "MiniMax M3", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"}},"medium":{"thinking":{"type":"adaptive"}},"high":{"thinking":{"type":"adaptive"}}} },
+      { id: "minimax-m4", name: "MiniMax M4" },
+      { id: "step-5", name: "Step 5" },
       { id: "mimo-v2.6-pro", name: "MiMo V2.6 Pro" },
     ],
   },
@@ -772,7 +779,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     directBlocked: true,
     hidden: true,
     thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}},
-    thinkingWireIf: [{"pattern":"glm-5\\.3","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}}],
+    thinkingWireIf: [{"pattern":"glm-5\\.[34]","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}}],
     endpoints: [
       { label: "Default", url: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions", baseUrl: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1" },
     ],
@@ -784,7 +791,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
       { id: "deepseek-v4-pro-0813", name: "DeepSeek V4 Pro 0813", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
       { id: "deepseek-v4-flash-0731", name: "DeepSeek V4 Flash 0731", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "glm-5.3", name: "GLM-5.3", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
+      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
     ],
   },
 ] as const;

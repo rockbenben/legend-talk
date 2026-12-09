@@ -6,10 +6,16 @@ export interface Character {
   systemPrompt: string;
 }
 
-export type ThinkingLevel = 'off' | 'low' | 'medium' | 'high';
+export type ThinkingLevel = 'auto' | 'off' | 'low' | 'medium' | 'high';
 
 /** 各档位该往请求体里合并的字段。缺档位键 = 该档位不发任何参数。 */
 export type ThinkingWire = Partial<Record<ThinkingLevel, Record<string, unknown>>>;
+
+/** 按模型 ID 正则匹配的目录条件思考形态。 */
+export interface ThinkingWireRule {
+  pattern: string;
+  wire?: ThinkingWire;
+}
 
 export interface ModelOption {
   id: string;

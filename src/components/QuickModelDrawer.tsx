@@ -5,7 +5,8 @@ import { AutoComplete, Button, Drawer, Flex, Form, Input, Segmented, Select, Tag
 import { CheckCircleOutlined, LoadingOutlined, SettingOutlined } from '@ant-design/icons';
 import { useSettingsStore } from '../stores/settings';
 import { CUSTOM_ENDPOINTS, getAdapter, getAllAdapters, PROVIDER_GROUPS } from '../adapters/registry';
-import { canDisableThinking, isBinaryThinkingModel, selectableThinkingLevels, thinkingSelectValue } from '../adapters/thinking';
+import { canDisableThinking, isBinaryThinkingModel, isCustomModel, selectableThinkingLevels, thinkingSelectValue } from '../adapters/thinking';
+import type { ThinkingLevel } from '../types';
 import { isOfficialUrl, isProviderConfigured, probeConnection, resolveProvider } from '../utils/prompt';
 import { matchesModelQuery } from '../utils/modelSearch';
 import { useShowCodingPlans } from '../hooks/useShowCodingPlans';
@@ -37,6 +38,7 @@ export function QuickModelDrawer({ open, onClose }: QuickModelDrawerProps) {
   const knownModelIds = new Set((currentAdapter?.models ?? []).map((m) => m.id));
 
   const thinkingSupported = currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true;
+  const thinkingIsCustom = isCustomModel(settings.defaultProvider, settings.defaultModel);
   const thinkingCanDisable = canDisableThinking(settings.defaultProvider, settings.defaultModel);
   const thinkingLevels = selectableThinkingLevels(settings.defaultProvider, settings.defaultModel);
   const thinkingBinary = isBinaryThinkingModel(settings.defaultProvider, settings.defaultModel);
@@ -102,6 +104,7 @@ export function QuickModelDrawer({ open, onClose }: QuickModelDrawerProps) {
   });
 
   const thinkingOptions = [
+    ...(thinkingIsCustom ? [{ value: 'auto', label: t('settings.thinkingAuto') }] : []),
     { value: 'off', label: thinkingCanDisable ? t('settings.thinkingOff') : t('settings.thinkingMin') },
     ...(thinkingBinary
       ? [{ value: 'on', label: t('settings.thinkingOn') }]
@@ -231,15 +234,24 @@ export function QuickModelDrawer({ open, onClose }: QuickModelDrawerProps) {
         {thinkingSupported && (
           <Form.Item
             label={t('settings.thinkingLevel')}
-            extra={thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
+            extra={thinkingLevelValue === 'auto' ? t('settings.thinkingLevelHintAuto') : thinkingCanDisable ? t('settings.thinkingLevelHint') : t('settings.thinkingLevelHintNoOff')}
           >
-            <Segmented
-              block
-              aria-label={t('settings.thinkingLevel')}
-              value={thinkingLevelValue}
-              onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as 'off' | 'low' | 'medium' | 'high')}
-              options={thinkingOptions}
-            />
+            {thinkingOptions.length <= 4 ? (
+              <Segmented
+                block
+                aria-label={t('settings.thinkingLevel')}
+                value={thinkingLevelValue}
+                onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as ThinkingLevel)}
+                options={thinkingOptions}
+              />
+            ) : (
+              <Select
+                aria-label={t('settings.thinkingLevel')}
+                value={thinkingLevelValue}
+                onChange={(v) => settings.setThinkingLevel((v === 'on' ? 'medium' : v) as ThinkingLevel)}
+                options={thinkingOptions}
+              />
+            )}
           </Form.Item>
         )}
 

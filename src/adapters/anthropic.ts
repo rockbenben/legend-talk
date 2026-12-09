@@ -58,7 +58,9 @@ export class AnthropicAdapter implements LLMAdapter {
     });
 
     const model = params.model || CATALOG.defaultModel || '';
-    const level = params.thinkingLevel ?? 'off';
+    const isListed = CATALOG.models.some((m) => m.id === model);
+    const rawLevel = params.thinkingLevel ?? (isListed ? 'off' : 'auto');
+    const level = isListed && rawLevel === 'auto' ? 'off' : rawLevel;
 
     // Claude 有两代思考协议：adaptive 世代发 thinking:{type:'adaptive'} +
     // output_config.effort，旧世代发 budget_tokens —— 两代混用会 400。
@@ -79,14 +81,17 @@ export class AnthropicAdapter implements LLMAdapter {
     // ⚠ 取【首个】匹配的规则，别改成 some()/合并：规则之间互相包含 —— 官方标
     // Always on 的那几支同属新世代，正则是新世代那条的子集，形态却差在关闭档
     // （连 disabled 都回 400，所以那条规则没有 off 键）。目录已按「窄的在前」排好。
-    const effort = level === 'off' ? undefined : level;
+    const effort = level === 'off' || level === 'auto' ? undefined : level;
     const rule = CATALOG.thinkingWireIf?.find((r) => new RegExp(r.pattern).test(model));
-    const thinkingBody = rule
-      ? resolveThinkingWire(CATALOG.models, rule.wire, model, level) ?? {}
-      : effort
-        ? { thinking: { type: 'enabled', budget_tokens: BUDGET[effort] } }
-        : // 旧世代服务端默认就是关的，省略即可（目录的回退同样没有 off 键）。
-          {};
+    const thinkingBody =
+      !isListed && level === 'auto'
+        ? {}
+        : rule
+          ? resolveThinkingWire(CATALOG.models, rule.wire, model, level, CATALOG.thinkingWireIf) ?? {}
+          : effort
+            ? { thinking: { type: 'enabled', budget_tokens: BUDGET[effort] } }
+            : // 旧世代服务端默认就是关的，省略即可（目录的回退同样没有 off 键）。
+              {};
 
     // 输出上限是【本 app 的事】，目录不管：budget_tokens 必须小于 max_tokens。
     // 一律 64K —— 这是当前全部在册型号都支持的输出上限（新一代到 128K，Haiku 4.5

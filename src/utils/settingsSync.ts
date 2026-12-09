@@ -28,7 +28,8 @@ function providerMap<T>(value: unknown, valid: (v: unknown) => v is T): Record<s
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
-const isThinking = (v: unknown): v is ThinkingLevel => v === 'off' || v === 'low' || v === 'medium' || v === 'high';
+const isThinking = (v: unknown): v is ThinkingLevel =>
+  v === 'auto' || v === 'off' || v === 'low' || v === 'medium' || v === 'high';
 const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
 
 function address(value: unknown): string {

@@ -942,7 +942,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
             // 不能落到 isNetwork 那支去劝人开中转 —— 跨域根本不是这次的死因。
             // 匹配的是 sse.ts 自己拼的串；改那句文案要连这里一起改（sse.test.ts 会红）。
             const isStalled = /^Stream stalled/.test(error);
-            const isThinkingError = !isNetwork && s.thinkingLevel !== 'off' && /\b(reasoning_effort|enable_thinking|thinking)\b/i.test(error);
+            const isThinkingError = !isNetwork && s.thinkingLevel !== 'off' && s.thinkingLevel !== 'auto' && /\b(reasoning_effort|enable_thinking|thinking)\b/i.test(error);
             const { canRetry, retryFailed: retryLast } = isMulti ? roundtable : singleChat;
             if (isStalled) return (
               <Alert

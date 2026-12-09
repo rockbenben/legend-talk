@@ -361,7 +361,7 @@ export async function streamResponse(
       model: provider.model,
       apiKey: provider.apiKey,
       corsProxy: provider.corsProxy,
-      thinkingLevel: provider.thinkingLevel !== 'off' ? provider.thinkingLevel : undefined,
+      thinkingLevel: provider.thinkingLevel,
       signal,
     })) {
       if (signal?.aborted) return;

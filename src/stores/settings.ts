@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { persistStorage } from '../utils/persistStorage';
 import { getAdapter, PROVIDER_ID_MIGRATIONS, PROXY_BY_DEFAULT } from '../adapters/registry';
+import { isCustomModel } from '../adapters/thinking';
 
 /** Ships as the default, and the landing spot when a provider is retired. */
 const FALLBACK_PROVIDER = 'deepseek';
@@ -41,7 +42,7 @@ export interface SettingsState {
    *  browser is not predictable, so an escape hatch handed out per-provider by
    *  hand is one someone will be missing when they need it. */
   baseUrlByProvider: Record<string, string>;
-  thinkingLevel: 'off' | 'low' | 'medium' | 'high';
+  thinkingLevel: ThinkingLevel;
   roundtableRounds: number;
   shareCardEndpoint: string;
   favoriteCharacters: string[];
@@ -55,7 +56,7 @@ export interface SettingsState {
   setCorsEnabled: (provider: string, enabled: boolean) => void;
   setCustomBaseUrl: (url: string) => void;
   setProviderBaseUrl: (provider: string, url: string) => void;
-  setThinkingLevel: (level: 'off' | 'low' | 'medium' | 'high') => void;
+  setThinkingLevel: (level: ThinkingLevel) => void;
   setRoundtableRounds: (rounds: number) => void;
   setShareCardEndpoint: (url: string) => void;
   toggleFavorite: (characterId: string) => void;
@@ -67,12 +68,15 @@ export interface SettingsState {
 export function providerSelection(s: SettingsState, provider: string): Partial<SettingsState> {
   if (provider === s.defaultProvider) return {};
   const adapter = getAdapter(provider);
+  const nextModel = s.modelByProvider[provider] ?? adapter?.defaultModel ?? adapter?.models[0]?.id ?? '';
   return {
     defaultProvider: provider,
     modelByProvider: { ...s.modelByProvider, [s.defaultProvider]: s.defaultModel },
     thinkingByProvider: { ...s.thinkingByProvider, [s.defaultProvider]: s.thinkingLevel },
-    defaultModel: s.modelByProvider[provider] ?? adapter?.defaultModel ?? adapter?.models[0]?.id ?? '',
-    thinkingLevel: s.thinkingByProvider[provider] ?? s.thinkingLevel,
+    defaultModel: nextModel,
+    thinkingLevel:
+      s.thinkingByProvider[provider] ??
+      (isCustomModel(provider, nextModel) ? 'auto' : s.thinkingLevel === 'auto' ? 'off' : s.thinkingLevel),
   };
 }
 
@@ -101,7 +105,7 @@ export const useSettingsStore = create<SettingsState>()(
       corsEnabled: { ...PROXY_BY_DEFAULT },
       customBaseUrl: '',
       baseUrlByProvider: {},
-      thinkingLevel: 'off' as const,
+      thinkingLevel: 'off' as ThinkingLevel,
       roundtableRounds: 2,
       shareCardEndpoint: '',
       favoriteCharacters: [],
@@ -111,7 +115,18 @@ export const useSettingsStore = create<SettingsState>()(
       setDefaultProvider: (provider) =>
         set((s) => providerSelection(s, provider)),
       setDefaultModel: (defaultModel) =>
-        set((s) => ({ defaultModel, modelByProvider: { ...s.modelByProvider, [s.defaultProvider]: defaultModel } })),
+        set((s) => {
+          const prevCustom = isCustomModel(s.defaultProvider, s.defaultModel);
+          const nextCustom = isCustomModel(s.defaultProvider, defaultModel);
+          const thinkingLevel =
+            prevCustom !== nextCustom ? (nextCustom ? 'auto' : 'off') : s.thinkingLevel;
+          return {
+            defaultModel,
+            modelByProvider: { ...s.modelByProvider, [s.defaultProvider]: defaultModel },
+            thinkingLevel,
+            thinkingByProvider: { ...s.thinkingByProvider, [s.defaultProvider]: thinkingLevel },
+          };
+        }),
       setLanguage: (language) => set({ language }),
       setTheme: (theme) => set({ theme }),
       setCorsProxy: (corsProxy) => set({ corsProxy }),

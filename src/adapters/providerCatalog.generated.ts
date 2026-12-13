@@ -97,6 +97,11 @@ export interface CatalogProvider {
    */
   keyOptional?: boolean;
   /**
+   * 上游硬性要求的会话头名（如 opencodeGo 的 x-opencode-session）。
+   * 声明了它 = 每次会话/探测都必须生成稳定非空 id 放进这个请求头，缺省会直接 400。
+   */
+  sessionHeader?: string;
+  /**
    * 用户手填的、不在 models 清单里的 SKU 该发的思考参数（能力未知，按本 provider
    * 的通用形态走）。清单内的 SKU 用它自己的 thinkingWire —— 有的 provider 逐 SKU
    * 形态不同（moonshot 的 kimi-k3 收顶层 reasoning_effort，K2.x 收 thinking:{type}），
@@ -558,6 +563,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "mimo-v2.6-flash",
     canDisableThinking: true,
     directBlocked: true,
+    sessionHeader: "x-opencode-session",
     endpoints: [
       { label: "Default", url: "https://opencode.ai/zen/go/v1/chat/completions", baseUrl: "https://opencode.ai/zen/go/v1" },
     ],

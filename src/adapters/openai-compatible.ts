@@ -17,7 +17,16 @@ interface AdapterOpts {
   thinkingWireIf?: readonly ThinkingWireRule[];
   /** 开箱默认型号，随目录下发；见 LLMAdapter.defaultModel 的注释。 */
   defaultModel?: string;
+  /** 必传会话头名（如 opencodeGo 的 x-opencode-session）。 */
+  sessionHeader?: string;
+  /** 自填端点（如 Custom llm.withBaseUrl）按地址解析必传会话头。 */
+  resolveSessionHeader?: (baseUrl: string) => string | undefined;
 }
+
+const newSessionId = (): string =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export class OpenAICompatibleAdapter implements LLMAdapter {
   docsUrl?: string;
@@ -28,6 +37,8 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
   endpoints?: EndpointOption[];
   private fallbackThinkingWire?: ThinkingWire;
   private thinkingWireIf?: readonly ThinkingWireRule[];
+  private sessionHeader?: string;
+  private resolveSessionHeader?: (baseUrl: string) => string | undefined;
   private opts?: AdapterOpts;
 
   constructor(
@@ -46,6 +57,8 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
     this.endpoints = opts?.endpoints;
     this.fallbackThinkingWire = opts?.fallbackThinkingWire;
     this.thinkingWireIf = opts?.thinkingWireIf;
+    this.sessionHeader = opts?.sessionHeader;
+    this.resolveSessionHeader = opts?.resolveSessionHeader;
   }
 
   /**
@@ -70,6 +83,8 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
     const url = this.buildUrl('/chat/completions', params.corsProxy);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (params.apiKey) headers['Authorization'] = `Bearer ${params.apiKey}`;
+    const sessionHeader = this.sessionHeader ?? this.resolveSessionHeader?.(this.baseUrl);
+    if (sessionHeader) headers[sessionHeader] = params.sessionId?.trim() || newSessionId();
 
     const body: Record<string, unknown> = {
       messages: params.messages,

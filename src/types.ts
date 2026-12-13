@@ -38,6 +38,7 @@ export interface ChatParams {
   apiKey: string;
   corsProxy?: string;
   thinkingLevel?: ThinkingLevel;
+  sessionId?: string;
   signal?: AbortSignal;
 }
 

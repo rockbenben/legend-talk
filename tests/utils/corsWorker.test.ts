@@ -28,11 +28,14 @@ describe('CORS Worker', () => {
     const missing: string[] = [];
     for (const a of getAllAdapters()) {
       const base = (a as unknown as { baseUrl?: string }).baseUrl;
-      if (!base) continue; // custom（llm）没有默认地址
-      const host = new URL(base).host;
-      // 本地服务同源可达、本就不需要代理，见上一条
-      if (/^(127\.|10\.|192\.168\.|localhost|0\.0\.0\.0)/.test(host)) continue;
-      if (!listed.has(host)) missing.push(`${a.id} → ${host}`);
+      const eps = ((a as unknown as { endpoints?: Array<{ url: string }> }).endpoints ?? []).map((e) => e.url);
+      const urls = [...new Set([base, ...eps].filter((u): u is string => Boolean(u)))];
+      for (const u of urls) {
+        const host = new URL(u).host;
+        // 本地服务同源可达、本就不需要代理，见上一条
+        if (/^(127\.|10\.|192\.168\.|localhost|0\.0\.0\.0)/.test(host)) continue;
+        if (!listed.has(host)) missing.push(`${a.id} → ${host}`);
+      }
     }
     expect(missing, `白名单缺：${missing.join(', ')}`).toEqual([]);
   });
@@ -68,7 +71,7 @@ describe('CORS Worker', () => {
     expect(worker).toContain('FORWARDED_HEADERS');
     expect(worker).toContain('FORWARDED_HEADERS.has(');
     // 凭据必须在列，否则代理等于把请求打成匿名的
-    for (const h of ['authorization', 'x-api-key', 'x-goog-api-key']) {
+    for (const h of ['authorization', 'x-api-key', 'x-goog-api-key', 'x-opencode-session', 'user-agent']) {
       expect(worker, `${h} 不在转发白名单里`).toContain(`"${h}"`);
     }
   });

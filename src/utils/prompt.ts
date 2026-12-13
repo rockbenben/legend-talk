@@ -362,6 +362,7 @@ export async function streamResponse(
       apiKey: provider.apiKey,
       corsProxy: provider.corsProxy,
       thinkingLevel: provider.thinkingLevel,
+      sessionId: conversationId,
       signal,
     })) {
       if (signal?.aborted) return;

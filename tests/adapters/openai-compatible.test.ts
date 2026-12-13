@@ -208,15 +208,15 @@ describe('OpenAICompatibleAdapter', () => {
         ['moonshot', 'kimi-k3-20991231', 'high', { reasoning_effort: 'high' }],
         ['moonshot', 'kimi-k2.6', 'off', { thinking: { type: 'disabled' } }],
         // TokenHub 逐型号形态（2026-10-21 按官方逐型号表重做）：关得掉的只发一个开关；
-        // 关不掉（官方 enabled（不支持关闭））→ 只发最低档 effort；minimax-m3 只收 adaptive。
+        // 关不掉（官方 enabled（不支持关闭））→ 只发最低档 effort；glm-5.4 接替 glm-5.3。
         ['tokenhub', 'hy3', undefined, { thinking: { type: 'disabled' } }],
         ['tokenhub', 'hy3', 'high', { thinking: { type: 'enabled' } }],
-        ['tokenhub', 'glm-5.3', undefined, { reasoning_effort: 'low' }],
+        ['tokenhub', 'glm-5.4', undefined, { reasoning_effort: 'low' }],
         ['tokenhub', 'glm-5.3-20991231', 'off', { reasoning_effort: 'low' }],
-        ['tokenhub', 'minimax-m3', 'high', { thinking: { type: 'adaptive' } }],
-        // 阿里百炼的 glm-5.3 是「仅思考模式」：关闭态发最低档，不发 enable_thinking:false
+        ['tokenhub', 'kimi-k3', 'high', { reasoning_effort: 'high' }],
+        // 阿里百炼的 glm-5.4（接替 glm-5.3）是「仅思考模式」：关闭态发最低档，不发 enable_thinking:false
         // （官方两页对 false 的后果口径不一 ⇒ 两种口径下都别发 false）
-        ['alibaba', 'glm-5.3', undefined, { reasoning_effort: 'low' }],
+        ['alibaba', 'glm-5.4', undefined, { reasoning_effort: 'low' }],
       ];
       for (const [provider, model, level, expected] of cases) {
         const a = getAdapter(provider);
@@ -268,5 +268,72 @@ describe('OpenAICompatibleAdapter', () => {
     await expect(gen.next()).rejects.toThrow('Unauthorized');
 
     globalThis.fetch = originalFetch;
+  });
+
+  describe('sessionHeader handling', () => {
+    it('sends sessionHeader when declared, preserves explicit sessionId, and generates distinct IDs otherwise', async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = mockFetchStream(['data: [DONE]\n\n']);
+      const goAdapter = new OpenAICompatibleAdapter(
+        'opencodeGo',
+        'OpenCode Go',
+        'https://opencode.ai/zen/go/v1',
+        [{ id: 'mimo-v2.6-flash', name: 'MiMo' }],
+        { sessionHeader: 'x-opencode-session' },
+      );
+
+      for await (const _ of goAdapter.chat({
+        messages: [{ role: 'user', content: 'hi' }],
+        model: 'mimo-v2.6-flash',
+        apiKey: 'sk-go',
+        sessionId: 'conv-123',
+      })) { /* consume */ }
+      expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers['x-opencode-session']).toBe('conv-123');
+
+      globalThis.fetch = mockFetchStream(['data: [DONE]\n\n']);
+      for await (const _ of goAdapter.chat({
+        messages: [{ role: 'user', content: 'hi' }],
+        model: 'mimo-v2.6-flash',
+        apiKey: 'sk-go',
+      })) { /* consume */ }
+      const auto1 = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers['x-opencode-session'];
+
+      globalThis.fetch = mockFetchStream(['data: [DONE]\n\n']);
+      for await (const _ of goAdapter.chat({
+        messages: [{ role: 'user', content: 'hi' }],
+        model: 'mimo-v2.6-flash',
+        apiKey: 'sk-go',
+      })) { /* consume */ }
+      const auto2 = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers['x-opencode-session'];
+
+      expect(auto1).toBeTruthy();
+      expect(auto2).toBeTruthy();
+      expect(auto1).not.toBe(auto2);
+
+      globalThis.fetch = originalFetch;
+    });
+
+    it('resolves sessionHeader by URL on Custom llm.withBaseUrl for OpenCode Go and omits it for Console', async () => {
+      const originalFetch = globalThis.fetch;
+      const custom = getAdapter('llm') as OpenAICompatibleAdapter;
+
+      globalThis.fetch = mockFetchStream(['data: [DONE]\n\n']);
+      for await (const _ of custom.withBaseUrl('https://opencode.ai/zen/go/v1').chat({
+        messages: [{ role: 'user', content: 'hi' }],
+        model: 'mimo-v2.6-flash',
+        apiKey: 'sk-go',
+      })) { /* consume */ }
+      expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers['x-opencode-session']).toBeTruthy();
+
+      globalThis.fetch = mockFetchStream(['data: [DONE]\n\n']);
+      for await (const _ of custom.withBaseUrl('https://opencode.ai/zen/v1').chat({
+        messages: [{ role: 'user', content: 'hi' }],
+        model: 'mimo-v2.6-flash',
+        apiKey: 'sk-zen',
+      })) { /* consume */ }
+      expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers['x-opencode-session']).toBeUndefined();
+
+      globalThis.fetch = originalFetch;
+    });
   });
 });

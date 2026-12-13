@@ -59,6 +59,7 @@ const ALLOWED_HOSTS = new Set([
   "dashscope.aliyuncs.com",
   "dashscope-intl.aliyuncs.com",
   "dashscope-us.aliyuncs.com",
+  "cn-hongkong.dashscope.aliyuncs.com",
   "open.bigmodel.cn",
   "qianfan.baidubce.com",
   "token-plan-ams.xiaomimimo.com",
@@ -110,6 +111,9 @@ const FORWARDED_HEADERS = new Set([
   "x-goog-api-key", // Gemini 原生
   "http-referer", // OpenRouter 归属统计
   "x-title", // 同上
+  // OpenCode Go 必传头：客户端标识与稳定会话 ID
+  "user-agent",
+  "x-opencode-session",
 ]);
 
 const corsHeaders = (origin) => ({

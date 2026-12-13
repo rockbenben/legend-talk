@@ -30,6 +30,21 @@ interface FromCatalogOpts {
   baseUrl?: string;
 }
 
+const normOpenAICompatBase = (url: string): string =>
+  url.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/i, '').toLowerCase();
+
+function sessionHeaderForUrl(baseUrl: string): string | undefined {
+  const target = normOpenAICompatBase(baseUrl);
+  if (!target) return undefined;
+  for (const p of PROVIDER_CATALOG) {
+    if (!p.sessionHeader) continue;
+    if (p.endpoints.some((e) => normOpenAICompatBase(e.baseUrl) === target || normOpenAICompatBase(e.url) === target)) {
+      return p.sessionHeader;
+    }
+  }
+  return undefined;
+}
+
 /** adapter id 【就是】目录 key —— 不另起本地别名，省掉一张只会漂的对照表。 */
 function fromCatalog(key: string, opts: FromCatalogOpts): OpenAICompatibleAdapter {
   const id = key;
@@ -56,6 +71,7 @@ function fromCatalog(key: string, opts: FromCatalogOpts): OpenAICompatibleAdapte
     group: opts.group,
     // 目录 hidden：默认选择器过滤，行为层照常（已存配置/导入/解析不受影响）。
     ...(p.hidden ? { hidden: true as const } : {}),
+    ...(p.sessionHeader ? { sessionHeader: p.sessionHeader } : {}),
     // endpoints[0].url 必须等于 baseUrl（见 EndpointOption 的约定），所以本地
     // 覆盖了地址时不给备选列表。
     ...(eps.length > 1 && !opts.baseUrl ? { endpoints: eps } : {}),
@@ -145,7 +161,7 @@ const adapters: LLMAdapter[] = [
     'Custom (OpenAI-compatible)',
     '',
     [],
-    { group: 'custom' },
+    { group: 'custom', resolveSessionHeader: sessionHeaderForUrl },
   ),
 ];
 /**

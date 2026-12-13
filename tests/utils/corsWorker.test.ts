@@ -1,4 +1,5 @@
 import worker from '../../scripts/cors-proxy-worker.js?raw';
+import { PROVIDER_CATALOG } from '../../src/adapters/providerCatalog.generated';
 
 // scripts/cors-proxy-worker.js 是【唯一一份】Worker 代码：线上那台照它部署，
 // README（含全部翻译）也只是链接到它。以前 18 份 README 各内嵌一份副本，
@@ -22,22 +23,29 @@ describe('CORS Worker', () => {
     expect(bad, `不该出现在白名单里：${bad.join(', ')}`).toEqual([]);
   });
 
-  it('白名单覆盖本 app 收录的每个 provider —— 漏一个的表现是它一开代理就 403', async () => {
+  it('白名单覆盖本 app 收录的每个 provider 及目录 HTTPS 端点 —— 漏一个的表现是它一开代理就 403', async () => {
     const listed = new Set([...worker.matchAll(/"([a-z0-9.-]+\.[a-z]{2,})"/g)].map((m) => m[1]));
     const { getAllAdapters } = await import('../../src/adapters/registry');
     const missing: string[] = [];
+    const checkUrl = (id: string, u: string) => {
+      const parsed = new URL(u);
+      if (parsed.protocol !== 'https:') return;
+      const host = parsed.host;
+      // 本地服务同源可达、本就不需要代理，见上一条
+      if (/^(127\.|10\.|192\.168\.|localhost|0\.0\.0\.0)/.test(host)) return;
+      if (!listed.has(host)) missing.push(`${id} → ${host}`);
+    };
     for (const a of getAllAdapters()) {
       const base = (a as unknown as { baseUrl?: string }).baseUrl;
       const eps = ((a as unknown as { endpoints?: Array<{ url: string }> }).endpoints ?? []).map((e) => e.url);
-      const urls = [...new Set([base, ...eps].filter((u): u is string => Boolean(u)))];
-      for (const u of urls) {
-        const host = new URL(u).host;
-        // 本地服务同源可达、本就不需要代理，见上一条
-        if (/^(127\.|10\.|192\.168\.|localhost|0\.0\.0\.0)/.test(host)) continue;
-        if (!listed.has(host)) missing.push(`${a.id} → ${host}`);
+      for (const u of new Set([base, ...eps].filter((u): u is string => Boolean(u)))) {
+        checkUrl(a.id, u);
       }
     }
-    expect(missing, `白名单缺：${missing.join(', ')}`).toEqual([]);
+    for (const p of PROVIDER_CATALOG) {
+      for (const ep of p.endpoints) checkUrl(p.key, ep.url);
+    }
+    expect([...new Set(missing)], `白名单缺：${missing.join(', ')}`).toEqual([]);
   });
 
   it('带分享短链的两个端点 —— 分享链接里烘着本机地址，少了它旧链接就全死', () => {
@@ -70,8 +78,12 @@ describe('CORS Worker', () => {
   it('转发请求头用白名单 —— 黑名单挡不住上游明天新增的头', () => {
     expect(worker).toContain('FORWARDED_HEADERS');
     expect(worker).toContain('FORWARDED_HEADERS.has(');
-    // 凭据必须在列，否则代理等于把请求打成匿名的
-    for (const h of ['authorization', 'x-api-key', 'x-goog-api-key', 'x-opencode-session', 'user-agent']) {
+    // 凭据与目录声明的必传会话头必须在列，否则代理会静默剥掉或预检失败
+    const required = new Set(['authorization', 'x-api-key', 'x-goog-api-key', 'user-agent']);
+    for (const p of PROVIDER_CATALOG) {
+      if (p.sessionHeader) required.add(p.sessionHeader.toLowerCase());
+    }
+    for (const h of required) {
       expect(worker, `${h} 不在转发白名单里`).toContain(`"${h}"`);
     }
   });

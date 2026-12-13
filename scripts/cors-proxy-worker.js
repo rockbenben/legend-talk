@@ -35,6 +35,7 @@ const ALLOWED_HOSTS = new Set([
   "api.groq.com",
   "api.mistral.ai",
   "api.openai.com",
+  "api.together.ai",
   "api.together.xyz",
   "api.x.ai",
   "generativelanguage.googleapis.com",

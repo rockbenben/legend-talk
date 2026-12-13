@@ -126,7 +126,9 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
   }
 
   private buildUrl(path: string, corsProxy?: string): string {
-    const fullUrl = `${this.baseUrl}${path}`;
+    const trimmed = this.baseUrl.trim().replace(/\/+$/, '');
+    const base = path === '/chat/completions' ? trimmed.replace(/\/chat\/completions$/i, '') : trimmed;
+    const fullUrl = `${base}${path}`;
     return corsProxy ? `${corsProxy}/${fullUrl}` : fullUrl;
   }
 }

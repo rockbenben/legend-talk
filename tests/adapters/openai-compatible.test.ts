@@ -333,6 +333,15 @@ describe('OpenAICompatibleAdapter', () => {
       })) { /* consume */ }
       expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers['x-opencode-session']).toBeUndefined();
 
+      globalThis.fetch = mockFetchStream(['data: [DONE]\n\n']);
+      for await (const _ of custom.withBaseUrl('https://opencode.ai/zen/go/v1/chat/completions').chat({
+        messages: [{ role: 'user', content: 'hi' }],
+        model: 'mimo-v2.6-flash',
+        apiKey: 'sk-go',
+      })) { /* consume */ }
+      expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe('https://opencode.ai/zen/go/v1/chat/completions');
+      expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].headers['x-opencode-session']).toBeTruthy();
+
       globalThis.fetch = originalFetch;
     });
   });

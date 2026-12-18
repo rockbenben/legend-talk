@@ -1,6 +1,6 @@
 import { useLangPath } from '../hooks/useLangPath';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Input, Button, Alert, App, Drawer, Spin } from 'antd';
@@ -77,6 +77,8 @@ export function ChatPage() {
   // ⚠ 判据只有一份（prompt.ts）—— 见 ChatView 同处的说明。
   const isConfigured = useSettingsStore(isProviderConfigured);
   const [searchParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const openedLineupKey = useRef<string | null>(null);
 
   const charsParam = searchParams.get('chars');
   const categoryParam = searchParams.get('category');
@@ -94,8 +96,11 @@ export function ChatPage() {
       if (!settings.hasHydrated() || !history.hasHydrated()) return;
       const language = lang ?? resolveSupported(useSettingsStore.getState().language);
       await ensureLanguageLoaded(language);
-      if (!active) return;
+      if (!active || openedLineupKey.current === locationKey) return;
       active = false;
+      // Hydration or a language change can restart this effect before replace commits.
+      // Claim this history entry before any store writes, not just for this effect.
+      openedLineupKey.current = locationKey;
       const ids = resolveLineup(charsParam, categoryParam, i18n.getFixedT(language));
       if (ids.length) {
         const convId = createConversation(ids.length === 1 ? 'single' : 'roundtable', ids);
@@ -110,7 +115,7 @@ export function ChatPage() {
       offSettings();
       offHistory();
     };
-  }, [id, lang, chatPath, charsParam, categoryParam, createConversation, navigate, i18n]);
+  }, [id, lang, locationKey, chatPath, charsParam, categoryParam, createConversation, navigate, i18n]);
 
   const activeId = useConversationStore((s) =>
     id && s.conversations.some((c) => c.id === id) ? id : undefined,

@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { App as AntApp } from 'antd';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Router, Routes } from 'react-router-dom';
 import { Layout } from '../../src/components/Layout';
 import { SettingsView } from '../../src/components/SettingsView';
 import { useShowCodingPlans } from '../../src/hooks/useShowCodingPlans';
@@ -98,6 +98,37 @@ it('opens a localized lineup once after stored conversations are available', asy
     { type: 'roundtable', characters: ['socrates', 'confucius'] }, { id: 'saved' },
   ]));
   expect(useSettingsStore.getState().customCharacters).toHaveLength(0);
+});
+
+it('does not create another lineup while replacement navigation is still pending', async () => {
+  await act(async () => {
+    await Promise.all([useConversationStore.persist.rehydrate(), useSettingsStore.persist.rehydrate()]);
+  });
+
+  const replace = vi.fn();
+  const screenAt = (key: string) => (
+    <Router
+      location={{ pathname: '/en/chat', search: '?chars=socrates,confucius', key }}
+      navigator={{ createHref: () => '', go: vi.fn(), push: vi.fn(), replace }}
+    >
+      <AntApp><Routes>
+        <Route path="/:lang/chat/:id?" element={<ChatPage />} />
+      </Routes></AntApp>
+    </Router>
+  );
+
+  const view = render(screenAt('first-open'));
+  await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+
+  // Change the navigator while deliberately keeping the old location visible.
+  // This restarts the effect without committing the pending replace.
+  await act(async () => { view.rerender(screenAt('first-open')); });
+  expect(useConversationStore.getState().conversations).toHaveLength(1);
+  expect(replace).toHaveBeenCalledTimes(1);
+
+  view.rerender(screenAt('second-open'));
+  await waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
+  expect(useConversationStore.getState().conversations).toHaveLength(2);
 });
 
 it('opens the requested registry category even if it was requested last time', async () => {

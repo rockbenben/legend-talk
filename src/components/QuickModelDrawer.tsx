@@ -5,7 +5,7 @@ import { AutoComplete, Button, Drawer, Flex, Form, Input, Segmented, Select, Tag
 import { CheckCircleOutlined, LoadingOutlined, SettingOutlined } from '@ant-design/icons';
 import { useSettingsStore } from '../stores/settings';
 import { CUSTOM_ENDPOINTS, getAdapter, getAllAdapters, PROVIDER_GROUPS } from '../adapters/registry';
-import { canDisableThinking, isBinaryThinkingModel, isCustomModel, selectableThinkingLevels, thinkingSelectValue } from '../adapters/thinking';
+import { catalogWire, canDisableThinking, isBinaryThinkingModel, isCustomModel, selectableThinkingLevels, thinkingSelectValue } from '../adapters/thinking';
 import type { ThinkingLevel } from '../types';
 import { isOfficialUrl, isProviderConfigured, probeConnection, resolveProvider } from '../utils/prompt';
 import { matchesModelQuery } from '../utils/modelSearch';
@@ -37,12 +37,12 @@ export function QuickModelDrawer({ open, onClose }: QuickModelDrawerProps) {
   const defaultModel = currentAdapter?.defaultModel ?? currentAdapter?.models[0]?.id;
   const knownModelIds = new Set((currentAdapter?.models ?? []).map((m) => m.id));
 
-  const thinkingSupported = currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true;
+  const thinkingSupported = Boolean(catalogWire(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider]));
   const thinkingIsCustom = isCustomModel(settings.defaultProvider, settings.defaultModel);
-  const thinkingCanDisable = canDisableThinking(settings.defaultProvider, settings.defaultModel);
-  const thinkingLevels = selectableThinkingLevels(settings.defaultProvider, settings.defaultModel);
-  const thinkingBinary = isBinaryThinkingModel(settings.defaultProvider, settings.defaultModel);
-  const thinkingLevelValue = thinkingSelectValue(settings.defaultProvider, settings.defaultModel, settings.thinkingLevel);
+  const thinkingCanDisable = canDisableThinking(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider]);
+  const thinkingLevels = selectableThinkingLevels(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider]);
+  const thinkingBinary = isBinaryThinkingModel(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider]);
+  const thinkingLevelValue = thinkingSelectValue(settings.defaultProvider, settings.defaultModel, settings.thinkingLevel, settings.baseUrlByProvider[settings.defaultProvider]);
 
   const [connectionResult, setConnectionResult] = useState<{ kind: 'success' | 'error'; detail?: string } | null>(null);
   const [testing, setTesting] = useState(false);

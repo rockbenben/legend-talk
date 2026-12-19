@@ -30,7 +30,13 @@ export interface CatalogEndpoint {
   docs?: string;
 }
 
-export interface CatalogModel {
+export interface CatalogThinkingScope {
+  thinkingBaseUrls?: readonly string[];
+  thinkingWorkspaceRegions?: readonly string[];
+  fixedTemperature?: boolean;
+}
+
+export interface CatalogModel extends CatalogThinkingScope {
   id: string;
   name: string;
   /** 该 SKU 支持思考模式 */
@@ -49,7 +55,7 @@ export interface CatalogModel {
   /**
    * 各档位该往请求体里合并的字段。缺省 = 这个 SKU 不发任何思考参数
    * （已知不思考，或该 provider 没有已知的线格式 —— 两种都不该乱发）。
-   * 缺 off 键 = 关闭态也不发（厂商没有关闭值时由最低档承担，见 thinkingLevels）。
+   * 缺 off 键 = 关闭态不发。若厂商不能关闭，预设的 off 槽是历史设置所用的最低档，而不是关闭。
    *
    * ⚠ 形态是按该 provider 的 protocol 字段给的。claude / gemini 这里给的是【原生
    * 协议】的形状（/v1/messages、:streamGenerateContent）—— 你要是改走 OpenAI
@@ -57,9 +63,13 @@ export interface CatalogModel {
    */
   thinkingWire?: {
     off?: Record<string, unknown>;
+    on?: Record<string, unknown>;
+    minimal?: Record<string, unknown>;
     low?: Record<string, unknown>;
     medium?: Record<string, unknown>;
     high?: Record<string, unknown>;
+    xhigh?: Record<string, unknown>;
+    max?: Record<string, unknown>;
   };
 }
 
@@ -101,33 +111,10 @@ export interface CatalogProvider {
    * 声明了它 = 每次会话/探测都必须生成稳定非空 id 放进这个请求头，缺省会直接 400。
    */
   sessionHeader?: string;
-  /**
-   * 用户手填的、不在 models 清单里的 SKU 该发的思考参数（能力未知，按本 provider
-   * 的通用形态走）。清单内的 SKU 用它自己的 thinkingWire —— 有的 provider 逐 SKU
-   * 形态不同（moonshot 的 kimi-k3 收顶层 reasoning_effort，K2.x 收 thinking:{type}），
-   * 拿 provider 级形态套上去会 4xx。
-   */
-  thinkingWire?: CatalogModel["thinkingWire"];
-  /**
-   * 未列出 SKU 的【条件】形态：取【第一条】pattern 匹配上的 wire，都不匹配才用
-   * 上面的 thinkingWire。只有【思考协议按名字分代、且无法从 models 清单判定】的
-   * provider 才需要它（Claude 即此类：官方 4.7 及以后【拒收】budget_tokens，
-   * 属于哪一代取决于模型名），手填的
-   * SKU 不在任何清单里，只能按名字判。
-   *
-   * ⚠ 是【有序数组】，规则会互相包含：官方标 Always on 的那几支同属新世代，正则
-   * 是新世代那条的子集，形态却差在关闭档（它们连 thinking:{type:"disabled"} 都回
-   * 400，所以那条规则的 wire 干脆没有 off 键）。窄的排在前面，务必取首个匹配，
-   * 别遍历合并。
-   *
-   * ⚠ 取首个匹配 ⇒ 【没有向宽规则继承这回事】。少一个档位 = 那一档什么都不发，
-   * 不是「用宽规则那一档」。所以各规则的非-off 档位集合恒等（生成时断言），只有
-   * off 允许缺席（缺 off = 这一支关不掉）。加新规则时别只写差异的那半。
-   *
-   * 这套规则各 app 各写一份必然漂，所以由目录统一下发；删掉窄规则里的任何档位，
-   * 都可能让手填的 SKU 拿到被拒的参数形态。
-   */
-  thinkingWireIf?: readonly { pattern: string; wire: CatalogModel["thinkingWire"] }[];
+  /** Exact hand-entered model rules. Unknown IDs have no provider-wide wire fallback. */
+  thinkingWireIf?: readonly ({ pattern: string; wire: CatalogModel["thinkingWire"]; effortLevels?: readonly string[] } & CatalogThinkingScope)[];
+  /** Explicit non-default endpoints retained for existing settings and relay routing. */
+  compatibilityEndpoints?: readonly CatalogEndpoint[];
   /** [0] 为默认端点 */
   endpoints: readonly CatalogEndpoint[];
   models: readonly CatalogModel[];
@@ -144,13 +131,12 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "deepseek-flash",
     canDisableThinking: true,
     directBlocked: false,
-    thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}},
     endpoints: [
       { label: "Default", url: "https://api.deepseek.com/chat/completions", baseUrl: "https://api.deepseek.com" },
     ],
     models: [
-      { id: "deepseek-flash", name: "DeepSeek Flash", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
-      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
+      { id: "deepseek-flash", name: "DeepSeek Flash", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"max":{"thinking":{"type":"enabled"},"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://api.deepseek.com"] },
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"max":{"thinking":{"type":"enabled"},"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://api.deepseek.com"] },
     ],
   },
   {
@@ -163,15 +149,14 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "gpt-6-luna",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},
     endpoints: [
       { label: "Default", url: "https://api.openai.com/v1/chat/completions", baseUrl: "https://api.openai.com/v1" },
     ],
     models: [
-      { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-6-luna", name: "GPT-6 Luna", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.openai.com/v1"] },
+      { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.openai.com/v1"] },
+      { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://api.openai.com/v1"] },
+      { id: "gpt-6-luna", name: "GPT-6 Luna", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://api.openai.com/v1"] },
     ],
   },
   {
@@ -182,18 +167,17 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     docs: "https://platform.claude.com/docs/en/intro",
     apiKeyUrl: "https://platform.claude.com/settings/keys",
     defaultModel: "claude-sonnet-5-5",
-    canDisableThinking: true,
+    canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"low":{"thinking":{"type":"enabled","budget_tokens":4096}},"medium":{"thinking":{"type":"enabled","budget_tokens":10000}},"high":{"thinking":{"type":"enabled","budget_tokens":12000}}},
-    thinkingWireIf: [{"pattern":"claude-(fable-5|mythos|opus-5-5)","wire":{"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}}},{"pattern":"claude-sonnet-5-5","wire":{"off":{"thinking":{"type":"between_tools"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}}},{"pattern":"claude-(opus-5|opus-4-[78]|sonnet-5|fable-5|mythos|haiku-5)","wire":{"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}}}],
+    thinkingWireIf: [{"pattern":"^claude-opus-4-7$","wire":{"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}}},"effortLevels":["low","medium","high","xhigh","max"],"thinkingBaseUrls":["https://api.anthropic.com/v1"]},{"pattern":"^claude-opus-4-8$","wire":{"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}}},"effortLevels":["low","medium","high","xhigh","max"],"thinkingBaseUrls":["https://api.anthropic.com/v1"]},{"pattern":"^claude-opus-5$","wire":{"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}}},"effortLevels":["low","medium","high","xhigh","max"],"thinkingBaseUrls":["https://api.anthropic.com/v1"]},{"pattern":"^claude-sonnet-5$","wire":{"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}}},"effortLevels":["low","medium","high","xhigh","max"],"thinkingBaseUrls":["https://api.anthropic.com/v1"]}],
     endpoints: [
       { label: "Anthropic", url: "https://api.anthropic.com/v1/messages", baseUrl: "https://api.anthropic.com/v1" },
     ],
     models: [
-      { id: "claude-opus-5-5", name: "Claude Opus 5.5", thinking: true, thinkingWire: {"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}} },
-      { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", thinking: true, thinkingWire: {"off":{"thinking":{"type":"between_tools"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}} },
-      { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}} },
-      { id: "claude-fable-5-2", name: "Claude Fable 5.2", thinking: true, thinkingWire: {"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}} },
+      { id: "claude-opus-5-5", name: "Claude Opus 5.5", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}},"off":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}}}, thinkingBaseUrls: ["https://api.anthropic.com/v1"] },
+      { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"off":{"thinking":{"type":"between_tools"},"output_config":{"effort":"low"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}}}, thinkingBaseUrls: ["https://api.anthropic.com/v1"] },
+      { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}}}, thinkingBaseUrls: ["https://api.anthropic.com/v1"] },
+      { id: "claude-fable-5-2", name: "Claude Fable 5.2", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}},"medium":{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}},"high":{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}},"xhigh":{"thinking":{"type":"adaptive"},"output_config":{"effort":"xhigh"}},"max":{"thinking":{"type":"adaptive"},"output_config":{"effort":"max"}},"off":{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"}}}, thinkingBaseUrls: ["https://api.anthropic.com/v1"] },
     ],
   },
   {
@@ -203,20 +187,20 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     protocol: "gemini",
     docs: "https://aistudio.google.com/api-reference/generate-content",
     apiKeyUrl: "https://aistudio.google.com/app/api-keys",
-    defaultModel: "gemini-4-hydrogen",
+    defaultModel: "gemini-helium",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"medium"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}},
+    thinkingWireIf: [{"pattern":"^gemini-3\\.8-flash$","wire":{"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MEDIUM"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}}},"effortLevels":["low","medium","high"],"thinkingBaseUrls":["https://generativelanguage.googleapis.com"]},{"pattern":"^gemini-3\\.6-flash$","wire":{"minimal":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MEDIUM"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}}},"effortLevels":["minimal","low","medium","high"],"thinkingBaseUrls":["https://generativelanguage.googleapis.com"]}],
     endpoints: [
       { label: "Google AI", url: "https://generativelanguage.googleapis.com/v1beta/models", baseUrl: "https://generativelanguage.googleapis.com" },
     ],
     models: [
-      { id: "gemini-4-carbon", name: "Gemini 4 Carbon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"medium"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}} },
-      { id: "gemini-4-neon", name: "Gemini 4 Neon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"medium"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}} },
-      { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"medium"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}} },
-      { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite", thinking: true, thinkingLevels: ["minimal","low","medium","high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"minimal"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"medium"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}} },
-      { id: "gemma-4-31b-it", name: "Gemma 4 31B", thinking: true, effortLevels: ["minimal","high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"minimal"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"minimal"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"minimal"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}} },
-      { id: "gemma-4-26b-a4b-it", name: "Gemma 4 26B A4B", thinking: true, effortLevels: ["minimal","high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"minimal"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"minimal"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"minimal"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}} },
+      { id: "gemini-4-carbon", name: "Gemini 4 Carbon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MEDIUM"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}},"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com"] },
+      { id: "gemini-4-neon", name: "Gemini 4 Neon", thinking: true, thinkingLevels: ["low","medium","high","xhigh"], thinkingWire: {"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MEDIUM"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}},"xhigh":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"XHIGH"}}},"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com"] },
+      { id: "gemini-helium", name: "Gemini Helium", thinking: true, thinkingLevels: ["minimal","low","medium","high","xhigh"], thinkingWire: {"minimal":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MEDIUM"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}},"xhigh":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"XHIGH"}}},"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com"] },
+      { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite", thinking: true, thinkingLevels: ["minimal","low","medium","high"], thinkingWire: {"minimal":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}},"low":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"LOW"}}},"medium":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MEDIUM"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}},"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com"] },
+      { id: "gemma-4-31b-it", name: "Gemma 4 31B", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com"] },
+      { id: "gemma-4-26b-a4b-it", name: "Gemma 4 26B A4B", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL"}}},"high":{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH"}}}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com"] },
     ],
   },
   {
@@ -226,18 +210,17 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     protocol: "openai",
     docs: "https://aistudio.google.com/docs/openai",
     apiKeyUrl: "https://aistudio.google.com/app/api-keys",
-    defaultModel: "gemini-4-hydrogen",
+    defaultModel: "gemini-helium",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},
     endpoints: [
       { label: "OpenAI compatibility", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" },
     ],
     models: [
-      { id: "gemini-4-carbon", name: "Gemini 4 Carbon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gemini-4-neon", name: "Gemini 4 Neon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "gemini-4-carbon", name: "Gemini 4 Carbon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"] },
+      { id: "gemini-4-neon", name: "Gemini 4 Neon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"] },
+      { id: "gemini-helium", name: "Gemini Helium", thinking: true, thinkingLevels: ["minimal","low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"minimal"},"minimal":{"reasoning_effort":"minimal"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"] },
+      { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"] },
     ],
   },
   {
@@ -250,7 +233,7 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "qwen3.8-flash",
     canDisableThinking: true,
     directBlocked: false,
-    thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"xhigh"}},
+    thinkingWireIf: [{"pattern":"^qwen4-35b-a3b$","wire":{"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"}},"effortLevels":["low","high","xhigh"],"thinkingBaseUrls":["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://dashscope-us.aliyuncs.com/compatible-mode/v1","https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"],"thinkingWorkspaceRegions":["cn-beijing","ap-southeast-1","us-east-1","cn-hongkong","eu-central-1","ap-northeast-1"]},{"pattern":"^qwen3\\.8-2\\.4t-a95b$","wire":{"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"xhigh":{"reasoning_effort":"xhigh"}},"effortLevels":["low","medium","xhigh"],"thinkingBaseUrls":["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1"],"thinkingWorkspaceRegions":["cn-beijing","ap-southeast-1"]},{"pattern":"^qwen3\\.8-27b$","wire":{"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"xhigh":{"reasoning_effort":"xhigh"}},"effortLevels":["low","medium","xhigh"],"thinkingBaseUrls":["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1"],"thinkingWorkspaceRegions":["cn-beijing","ap-southeast-1"]},{"pattern":"^kimi-k3\\.1-pro$","wire":{"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","medium","high","max"],"thinkingBaseUrls":["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://dashscope-us.aliyuncs.com/compatible-mode/v1","https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"],"thinkingWorkspaceRegions":["cn-beijing","ap-southeast-1","us-east-1","cn-hongkong","eu-central-1","ap-northeast-1"],"fixedTemperature":true},{"pattern":"^deepseek-v4\\.1-flash$","wire":{"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://dashscope-us.aliyuncs.com/compatible-mode/v1","https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"],"thinkingWorkspaceRegions":["cn-beijing","ap-southeast-1","us-east-1","cn-hongkong","eu-central-1","ap-northeast-1"]},{"pattern":"^glm-5\\.4$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://dashscope-us.aliyuncs.com/compatible-mode/v1","https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"],"thinkingWorkspaceRegions":["cn-beijing","ap-southeast-1","us-east-1","cn-hongkong","eu-central-1","ap-northeast-1"]}],
     endpoints: [
       { label: "Mainland (CN)", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
       { label: "International", url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
@@ -258,9 +241,9 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { label: "Hong Kong", url: "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", baseUrl: "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1" },
     ],
     models: [
-      { id: "qwen4-max", name: "Qwen4 Max", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"xhigh"}} },
-      { id: "qwen3.8-max", name: "Qwen3.8 Max", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"xhigh"}} },
-      { id: "qwen3.8-flash", name: "Qwen3.8 Flash", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"xhigh"}} },
+      { id: "qwen4-max", name: "Qwen4 Max", thinking: true, effortLevels: ["low","high","xhigh"], thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"}}, thinkingBaseUrls: ["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://dashscope-us.aliyuncs.com/compatible-mode/v1","https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"], thinkingWorkspaceRegions: ["cn-beijing","ap-southeast-1","us-east-1","cn-hongkong","eu-central-1","ap-northeast-1"] },
+      { id: "qwen3.8-max", name: "Qwen3.8 Max", thinking: true, effortLevels: ["low","medium","xhigh"], thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"xhigh":{"reasoning_effort":"xhigh"}}, thinkingBaseUrls: ["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://dashscope-us.aliyuncs.com/compatible-mode/v1","https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"], thinkingWorkspaceRegions: ["cn-beijing","ap-southeast-1","us-east-1","cn-hongkong","eu-central-1","ap-northeast-1"] },
+      { id: "qwen3.8-flash", name: "Qwen3.8 Flash", thinking: true, effortLevels: ["low","medium","xhigh"], thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"xhigh":{"reasoning_effort":"xhigh"}}, thinkingBaseUrls: ["https://dashscope.aliyuncs.com/compatible-mode/v1","https://dashscope-intl.aliyuncs.com/compatible-mode/v1","https://dashscope-us.aliyuncs.com/compatible-mode/v1","https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1"], thinkingWorkspaceRegions: ["cn-beijing","ap-southeast-1","us-east-1","cn-hongkong","eu-central-1","ap-northeast-1"] },
     ],
   },
   {
@@ -273,16 +256,14 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "kimi-k3.1-pro",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}},
-    thinkingWireIf: [{"pattern":"kimi-k3","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}}],
     endpoints: [
       { label: "Mainland (CN)", url: "https://api.moonshot.cn/v1/chat/completions", baseUrl: "https://api.moonshot.cn/v1" },
       { label: "International", url: "https://api.moonshot.ai/v1/chat/completions", baseUrl: "https://api.moonshot.ai/v1" },
     ],
     models: [
-      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
-      { id: "kimi-k3.1-pro-highspeed", name: "Kimi K3.1 Pro HighSpeed", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
-      { id: "kimi-k3", name: "Kimi K3", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
+      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.moonshot.cn/v1","https://api.moonshot.ai/v1"] },
+      { id: "kimi-k3.1-pro-highspeed", name: "Kimi K3.1 Pro HighSpeed", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.moonshot.cn/v1","https://api.moonshot.ai/v1"] },
+      { id: "kimi-k3", name: "Kimi K3", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.moonshot.cn/v1","https://api.moonshot.ai/v1"] },
     ],
   },
   {
@@ -295,15 +276,14 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "doubao-seed-2-1-turbo-260628",
     canDisableThinking: true,
     directBlocked: false,
-    thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},
     endpoints: [
       { label: "Default", url: "https://ark.cn-beijing.volces.com/api/v3/chat/completions", baseUrl: "https://ark.cn-beijing.volces.com/api/v3" },
     ],
     models: [
-      { id: "doubao-seed-evolving", name: "Doubao Seed Evolving", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "doubao-seed-2-1-pro-260915", name: "Doubao Seed 2.1 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "doubao-seed-2-1-lite-260915", name: "Doubao Seed 2.1 Lite", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "doubao-seed-2-1-turbo-260628", name: "Doubao Seed 2.1 Turbo", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "doubao-seed-evolving", name: "Doubao Seed Evolving", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://ark.cn-beijing.volces.com/api/v3"] },
+      { id: "doubao-seed-2-1-pro-260915", name: "Doubao Seed 2.1 Pro", thinking: true, effortLevels: ["low","medium","high"], thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://ark.cn-beijing.volces.com/api/v3"] },
+      { id: "doubao-seed-2-1-lite-260915", name: "Doubao Seed 2.1 Lite", thinking: true, effortLevels: ["low","medium","high"], thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://ark.cn-beijing.volces.com/api/v3"] },
+      { id: "doubao-seed-2-1-turbo-260628", name: "Doubao Seed 2.1 Turbo", thinking: true, effortLevels: ["low","medium","high"], thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://ark.cn-beijing.volces.com/api/v3"] },
     ],
   },
   {
@@ -316,7 +296,6 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "mimo-v2.6-flash",
     canDisableThinking: true,
     directBlocked: false,
-    thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}},
     endpoints: [
       { label: "Pay-as-you-go", url: "https://api.xiaomimimo.com/v1/chat/completions", baseUrl: "https://api.xiaomimimo.com/v1" },
       { label: "Token Plan (CN)", url: "https://token-plan-cn.xiaomimimo.com/v1/chat/completions", baseUrl: "https://token-plan-cn.xiaomimimo.com/v1" },
@@ -324,8 +303,8 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { label: "Token Plan (Europe)", url: "https://token-plan-ams.xiaomimimo.com/v1/chat/completions", baseUrl: "https://token-plan-ams.xiaomimimo.com/v1" },
     ],
     models: [
-      { id: "mimo-v2.6-flash", name: "MiMo V2.6 Flash", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "mimo-v2.6-pro", name: "MiMo V2.6 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
+      { id: "mimo-v2.6-flash", name: "MiMo V2.6 Flash", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"on":{"thinking":{"type":"enabled"}}}, thinkingBaseUrls: ["https://api.xiaomimimo.com/v1"] },
+      { id: "mimo-v2.6-pro", name: "MiMo V2.6 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"on":{"thinking":{"type":"enabled"}}}, thinkingBaseUrls: ["https://api.xiaomimimo.com/v1"] },
     ],
   },
   {
@@ -338,15 +317,14 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "glm-5.3-flash",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}},
     endpoints: [
       { label: "Mainland (CN)", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions", baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
       { label: "International (Z.ai)", url: "https://api.z.ai/api/paas/v4/chat/completions", baseUrl: "https://api.z.ai/api/paas/v4" },
     ],
     models: [
-      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
-      { id: "glm-5.3-flash", name: "GLM-5.3 Flash", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
-      { id: "glm-5.3-flashx", name: "GLM-5.3 FlashX", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"}} },
+      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"max":{"thinking":{"type":"enabled"},"reasoning_effort":"max"},"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://open.bigmodel.cn/api/paas/v4","https://api.z.ai/api/paas/v4"] },
+      { id: "glm-5.3-flash", name: "GLM-5.3 Flash", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"max":{"thinking":{"type":"enabled"},"reasoning_effort":"max"},"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://open.bigmodel.cn/api/paas/v4","https://api.z.ai/api/paas/v4"] },
+      { id: "glm-5.3-flashx", name: "GLM-5.3 FlashX", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"thinking":{"type":"enabled"},"reasoning_effort":"low"},"high":{"thinking":{"type":"enabled"},"reasoning_effort":"high"},"max":{"thinking":{"type":"enabled"},"reasoning_effort":"max"},"off":{"thinking":{"type":"enabled"},"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://open.bigmodel.cn/api/paas/v4","https://api.z.ai/api/paas/v4"] },
     ],
   },
   {
@@ -359,15 +337,15 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "MiniMax-M3.1-Flash",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"}},
+    thinkingWireIf: [{"pattern":"^MiniMax-M4-Highspeed$","wire":{"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"},"xhigh":{"thinking":{"type":"adaptive"},"reasoning_effort":"xhigh"},"max":{"thinking":{"type":"adaptive"},"reasoning_effort":"max"}},"effortLevels":["low","medium","high","xhigh","max"],"thinkingBaseUrls":["https://api.minimax.cn/v1","https://api.minimax.io/v1","https://api-us.minimax.io/v1"],"fixedTemperature":true}],
+    compatibilityEndpoints: [{"label":"Legacy","url":"https://api.minimaxi.com/v1/chat/completions","baseUrl":"https://api.minimaxi.com/v1"}],
     endpoints: [
       { label: "Mainland (CN)", url: "https://api.minimax.cn/v1/chat/completions", baseUrl: "https://api.minimax.cn/v1" },
-      { label: "Mainland (CN, legacy)", url: "https://api.minimaxi.com/v1/chat/completions", baseUrl: "https://api.minimaxi.com/v1" },
       { label: "International", url: "https://api.minimax.io/v1/chat/completions", baseUrl: "https://api.minimax.io/v1" },
     ],
     models: [
-      { id: "MiniMax-M3.1-Flash", name: "MiniMax M3.1 Flash", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"}} },
-      { id: "MiniMax-M4", name: "MiniMax M4", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"}} },
+      { id: "MiniMax-M3.1-Flash", name: "MiniMax M3.1 Flash", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"},"xhigh":{"thinking":{"type":"adaptive"},"reasoning_effort":"xhigh"},"max":{"thinking":{"type":"adaptive"},"reasoning_effort":"max"},"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.minimax.cn/v1","https://api.minimax.io/v1"], fixedTemperature: true },
+      { id: "MiniMax-M4", name: "MiniMax M4", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"},"medium":{"thinking":{"type":"adaptive"},"reasoning_effort":"medium"},"high":{"thinking":{"type":"adaptive"},"reasoning_effort":"high"},"xhigh":{"thinking":{"type":"adaptive"},"reasoning_effort":"xhigh"},"max":{"thinking":{"type":"adaptive"},"reasoning_effort":"max"},"off":{"thinking":{"type":"adaptive"},"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.minimax.cn/v1","https://api.minimax.io/v1","https://api-us.minimax.io/v1"], fixedTemperature: true },
     ],
   },
   {
@@ -380,14 +358,13 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "step-3.5-flash",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}},
     endpoints: [
       { label: "Default", url: "https://api.stepfun.com/v1/chat/completions", baseUrl: "https://api.stepfun.com/v1" },
     ],
     models: [
-      { id: "step-3.5-flash", name: "Step 3.5 Flash" },
-      { id: "step-3.7-flash", name: "Step 3.7 Flash", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "step-5", name: "Step 5", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "step-3.5-flash", name: "Step 3.5 Flash", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.stepfun.com/v1"] },
+      { id: "step-3.7-flash", name: "Step 3.7 Flash", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.stepfun.com/v1"] },
+      { id: "step-5", name: "Step 5", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.stepfun.com/v1"] },
     ],
   },
   {
@@ -400,12 +377,11 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "ernie-5.1",
     canDisableThinking: true,
     directBlocked: false,
-    thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}},
     endpoints: [
       { label: "Default", url: "https://qianfan.baidubce.com/v2/chat/completions", baseUrl: "https://qianfan.baidubce.com/v2" },
     ],
     models: [
-      { id: "ernie-5.1", name: "ERNIE 5.1" },
+      { id: "ernie-5.1", name: "ERNIE 5.1", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"on":{"enable_thinking":true}}, thinkingBaseUrls: ["https://qianfan.baidubce.com/v2"] },
     ],
   },
   {
@@ -418,13 +394,13 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "mistral-small-latest",
     canDisableThinking: true,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"high"},"medium":{"reasoning_effort":"high"},"high":{"reasoning_effort":"high"}},
+    thinkingWireIf: [{"pattern":"^mistral-large-4-0$","wire":{"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},"effortLevels":["low","medium","high"],"thinkingBaseUrls":["https://api.mistral.ai/v1"]},{"pattern":"^zai-glm-5-3$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://api.mistral.ai/v1"]},{"pattern":"^zai-glm-5-3-flash$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://api.mistral.ai/v1"]}],
     endpoints: [
       { label: "Default", url: "https://api.mistral.ai/v1/chat/completions", baseUrl: "https://api.mistral.ai/v1" },
     ],
     models: [
-      { id: "mistral-small-latest", name: "Mistral Small 4", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"high"},"medium":{"reasoning_effort":"high"},"high":{"reasoning_effort":"high"}} },
-      { id: "ministral-14b-2512", name: "Ministral 3 14B" },
+      { id: "mistral-small-latest", name: "Mistral Small 4", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"reasoning_effort":"none"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://api.mistral.ai/v1"] },
+      { id: "ministral-14b-2512", name: "Ministral 3 14B", thinkingBaseUrls: ["https://api.mistral.ai/v1"] },
     ],
   },
   {
@@ -432,17 +408,19 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     label: "xAI (Grok)",
     category: "llm",
     protocol: "openai",
-    docs: "https://docs.x.ai/developers/models",
+    docs: "https://docs.grok.com/developers/rest-api-reference/inference",
     apiKeyUrl: "https://console.x.ai/",
     defaultModel: "grok-4.7",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},
+    thinkingWireIf: [{"pattern":"^grok-4\\.6$","wire":{"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"}},"effortLevels":["low","medium","high","xhigh"],"thinkingBaseUrls":["https://api.grok.com/v1","https://api.x.ai/v1","https://us.api.grok.com/v1"]},{"pattern":"^grok-4\\.5$","wire":{"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},"effortLevels":["low","medium","high"],"thinkingBaseUrls":["https://api.grok.com/v1","https://api.x.ai/v1","https://us.api.grok.com/v1"]}],
     endpoints: [
-      { label: "Default", url: "https://api.x.ai/v1/chat/completions", baseUrl: "https://api.x.ai/v1" },
+      { label: "Global", url: "https://api.grok.com/v1/chat/completions", baseUrl: "https://api.grok.com/v1" },
+      { label: "United States", url: "https://us.api.grok.com/v1/chat/completions", baseUrl: "https://us.api.grok.com/v1" },
+      { label: "Global (Legacy)", url: "https://api.x.ai/v1/chat/completions", baseUrl: "https://api.x.ai/v1" },
     ],
     models: [
-      { id: "grok-4.7", name: "Grok 4.7", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "grok-4.7", name: "Grok 4.7", thinking: true, thinkingLevels: ["low","medium","high","xhigh"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.grok.com/v1","https://api.x.ai/v1","https://us.api.grok.com/v1"] },
     ],
   },
   {
@@ -455,13 +433,12 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "command-a-plus-05-2026",
     canDisableThinking: true,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"high"},"medium":{"reasoning_effort":"high"},"high":{"reasoning_effort":"high"}},
     endpoints: [
       { label: "Default", url: "https://api.cohere.ai/compatibility/v1/chat/completions", baseUrl: "https://api.cohere.ai/compatibility/v1" },
     ],
     models: [
-      { id: "command-a-plus-05-2026", name: "Command A Plus", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"high"},"medium":{"reasoning_effort":"high"},"high":{"reasoning_effort":"high"}} },
-      { id: "command-a-reasoning-08-2025", name: "Command A Reasoning", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"high"},"medium":{"reasoning_effort":"high"},"high":{"reasoning_effort":"high"}} },
+      { id: "command-a-plus-05-2026", name: "Command A Plus", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"reasoning_effort":"none"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://api.cohere.ai/compatibility/v1"] },
+      { id: "command-a-reasoning-08-2025", name: "Command A Reasoning", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"reasoning_effort":"none"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://api.cohere.ai/compatibility/v1"] },
     ],
   },
   {
@@ -483,7 +460,9 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
       { id: "aliceai-llm", name: "Alice AI LLM" },
       { id: "aliceai-llm-flash", name: "Alice AI LLM Flash" },
       { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+      { id: "qwen4-35b-a3b", name: "Qwen4 35B A3B" },
       { id: "qwen3.6-35b-a3b", name: "Qwen3.6 35B" },
+      { id: "glm-5.4", name: "GLM-5.4" },
     ],
   },
   {
@@ -493,33 +472,32 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     protocol: "openai",
     docs: "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens",
     apiKeyUrl: "https://openrouter.ai/settings/keys",
-    defaultModel: "nvidia/nemotron-3.5-lightning:free",
+    defaultModel: "google/gemma-4-26b-a4b-it:free",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}},
     endpoints: [
       { label: "Default", url: "https://openrouter.ai/api/v1/chat/completions", baseUrl: "https://openrouter.ai/api/v1" },
     ],
     models: [
-      { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", thinking: true, effortLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "tencent/hy3", name: "Hy3", thinking: true, effortLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "anthropic/claude-sonnet-5", name: "Claude Sonnet 5", thinking: true, thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "google/gemini-4-carbon", name: "Gemini 4 Carbon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "google/gemini-4-hydrogen", name: "Gemini 4 Hydrogen", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "qwen/qwen4-max", name: "Qwen4 Max", thinking: true, effortLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "openai/gpt-6.2-astra", name: "GPT-6.2 Astra", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "openai/gpt-6-luna", name: "GPT-6 Luna", thinking: true, thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "z-ai/glm-5.3", name: "GLM-5.3", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "x-ai/grok-4.7", name: "Grok 4.7", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "moonshotai/kimi-k3", name: "Kimi K3", thinking: true, effortLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, effortLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning (free)" },
-      { id: "minimax/minimax-m3", name: "MiniMax M3", thinking: true, thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "minimax/minimax-m4", name: "MiniMax M4", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}}} },
-      { id: "z-ai/glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning":{"effort":"low"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}}} },
+      { id: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}},"max":{"reasoning":{"effort":"max"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}},"max":{"reasoning":{"effort":"max"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "anthropic/claude-sonnet-5", name: "Claude Sonnet 5", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"max":{"reasoning":{"effort":"max"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"max":{"reasoning":{"effort":"max"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"max":{"reasoning":{"effort":"max"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "google/gemini-4-carbon", name: "Gemini 4 Carbon", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "google/gemini-helium", name: "Gemini Helium", thinking: true, thinkingLevels: ["minimal","low","medium","high","xhigh"], thinkingWire: {"minimal":{"reasoning":{"effort":"minimal"}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"off":{"reasoning":{"effort":"minimal"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "qwen/qwen4-max", name: "Qwen4 Max", thinking: true, effortLevels: ["low","high","xhigh"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "openai/gpt-6.3-astra", name: "GPT-6.3 Astra", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"max":{"reasoning":{"effort":"max"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "openai/gpt-6-luna", name: "GPT-6 Luna", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"max":{"reasoning":{"effort":"max"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "z-ai/glm-5.3", name: "GLM-5.3", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}},"max":{"reasoning":{"effort":"max"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "x-ai/grok-4.7", name: "Grok 4.7", thinking: true, thinkingLevels: ["low","medium","high","xhigh"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "moonshotai/kimi-k3", name: "Kimi K3", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}},"max":{"reasoning":{"effort":"max"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"reasoning":{"enabled":false}},"low":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}},"max":{"reasoning":{"effort":"max"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning (free)", thinking: true, thinkingWire: {"off":{"reasoning":{"enabled":false}},"on":{"reasoning":{"enabled":true}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "google/gemma-4-26b-a4b-it:free", name: "Gemma 4 26B A4B (free)", thinking: true, thinkingWire: {"off":{"reasoning":{"enabled":false}},"on":{"reasoning":{"enabled":true}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "minimax/minimax-m4", name: "MiniMax M4", thinking: true, thinkingLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"medium":{"reasoning":{"effort":"medium"}},"high":{"reasoning":{"effort":"high"}},"xhigh":{"reasoning":{"effort":"xhigh"}},"max":{"reasoning":{"effort":"max"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
+      { id: "z-ai/glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning":{"effort":"low"}},"high":{"reasoning":{"effort":"high"}},"max":{"reasoning":{"effort":"max"}},"off":{"reasoning":{"effort":"low"}}}, thinkingBaseUrls: ["https://openrouter.ai/api/v1"] },
     ],
   },
   {
@@ -532,25 +510,19 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "deepseek-v4.1-flash",
     canDisableThinking: true,
     directBlocked: true,
+    compatibilityEndpoints: [{"label":"Legacy","url":"https://opencode.ai/zen/v1/chat/completions","baseUrl":"https://opencode.ai/zen/v1"}],
     endpoints: [
-      { label: "Default", url: "https://opencode.ai/zen/v1/chat/completions", baseUrl: "https://opencode.ai/zen/v1" },
+      { label: "Default", url: "https://opencode.ai/inference/openai/v1/chat/completions", baseUrl: "https://opencode.ai/inference/openai/v1" },
     ],
     models: [
-      { id: "big-pickle", name: "Big Pickle (free)" },
-      { id: "mimo-v2.6-flash-free", name: "MiMo V2.6 Flash (free)" },
-      { id: "nemotron-3.5-lightning-free", name: "Nemotron 3.5 Lightning (free)" },
-      { id: "hy4-flash-free", name: "Hy4 Flash (free)" },
-      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
-      { id: "qwen3.8-flash", name: "Qwen3.8 Flash" },
-      { id: "glm-5.3-flash", name: "GLM 5.3 Flash" },
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/openai/v1","https://opencode.ai/zen/v1"] },
+      { id: "glm-5.3-flash", name: "GLM 5.3 Flash", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/openai/v1","https://opencode.ai/zen/v1"] },
       { id: "minimax-m3", name: "MiniMax M3" },
-      { id: "qwen3.6-plus", name: "Qwen3.6 Plus" },
-      { id: "glm-5.3", name: "GLM 5.3" },
-      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
-      { id: "kimi-k3", name: "Kimi K3" },
-      { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
-      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
-      { id: "qwen3.8-max", name: "Qwen3.8 Max" },
+      { id: "glm-5.3", name: "GLM 5.3", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/openai/v1","https://opencode.ai/zen/v1"] },
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, effortLevels: ["high","max"], thinkingWire: {"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/openai/v1","https://opencode.ai/zen/v1"] },
+      { id: "kimi-k3", name: "Kimi K3", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/openai/v1","https://opencode.ai/zen/v1"], fixedTemperature: true },
+      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/openai/v1","https://opencode.ai/zen/v1"], fixedTemperature: true },
+      { id: "qwen3.8-max", name: "Qwen3.8 Max", thinking: true, effortLevels: ["low","medium","xhigh"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"xhigh":{"reasoning_effort":"xhigh"}}, thinkingBaseUrls: ["https://opencode.ai/inference/openai/v1","https://opencode.ai/zen/v1"] },
     ],
   },
   {
@@ -564,27 +536,25 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     canDisableThinking: true,
     directBlocked: true,
     sessionHeader: "x-opencode-session",
+    compatibilityEndpoints: [{"label":"Legacy","url":"https://opencode.ai/zen/go/v1/chat/completions","baseUrl":"https://opencode.ai/zen/go/v1"}],
     endpoints: [
-      { label: "Default", url: "https://opencode.ai/zen/go/v1/chat/completions", baseUrl: "https://opencode.ai/zen/go/v1" },
+      { label: "Default", url: "https://opencode.ai/inference/go/openai/v1/chat/completions", baseUrl: "https://opencode.ai/inference/go/openai/v1" },
     ],
     models: [
       { id: "muse-spark-1.3-contributor", name: "Muse Spark 1.3 Contributor" },
       { id: "mimo-v2.6-flash", name: "MiMo V2.6 Flash" },
-      { id: "hy4-flash", name: "Hy4 Flash" },
-      { id: "hy4", name: "Hy4" },
-      { id: "qwen3.8-flash", name: "Qwen3.8 Flash" },
-      { id: "glm-5.3-flash", name: "GLM 5.3 Flash" },
-      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
-      { id: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash" },
-      { id: "minimax-m4", name: "MiniMax M4" },
-      { id: "qwen3.7-plus", name: "Qwen3.7 Plus" },
+      { id: "hy4-flash", name: "Hy4 Flash", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"reasoning_effort":"none"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "hy4", name: "Hy4", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"reasoning_effort":"none"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "glm-5.3-flash", name: "GLM 5.3 Flash", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "minimax-m4", name: "MiniMax M4", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"], fixedTemperature: true },
       { id: "mimo-v2.6-pro", name: "MiMo V2.6 Pro" },
-      { id: "step-5", name: "Step 5" },
-      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
-      { id: "glm-5.4", name: "GLM 5.4" },
-      { id: "qwen3.8-max", name: "Qwen3.8 Max" },
-      { id: "kimi-k3", name: "Kimi K3" },
-      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
+      { id: "step-5", name: "Step 5", thinking: true, effortLevels: ["low","medium","high","xhigh","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, effortLevels: ["high","max"], thinkingWire: {"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "glm-5.4", name: "GLM 5.4", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"] },
+      { id: "kimi-k3", name: "Kimi K3", thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"], fixedTemperature: true },
+      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://opencode.ai/inference/go/openai/v1","https://opencode.ai/zen/go/v1"], fixedTemperature: true },
     ],
   },
   {
@@ -597,24 +567,23 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "hy4-flash",
     canDisableThinking: false,
     directBlocked: true,
-    thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}},
-    thinkingWireIf: [{"pattern":"glm-5\\.[34]|kimi-k3","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}}],
+    thinkingWireIf: [{"pattern":"^kimi-k3\\.1-pro-highspeed$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"],"fixedTemperature":true},{"pattern":"^kimi-k2\\.8-preview$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"],"fixedTemperature":true},{"pattern":"^glm-5\\.3$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"]},{"pattern":"^glm-5\\.3-flash$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"]},{"pattern":"^glm-5\\.3-flashx$","wire":{"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"]},{"pattern":"^mimo-v2\\.6-flash$","wire":{"off":{"thinking":{"type":"disabled"}},"on":{"thinking":{"type":"enabled"}}},"effortLevels":[],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"]},{"pattern":"^deepseek-v4\\.1-flash-1017$","wire":{"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["low","high","max"],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"]},{"pattern":"^glm-5\\.2$","wire":{"off":{"reasoning_effort":"none"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}},"effortLevels":["high","max"],"thinkingBaseUrls":["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"]}],
     endpoints: [
       { label: "Mainland (CN)", url: "https://tokenhub.tencentmaas.com/v1/chat/completions", baseUrl: "https://tokenhub.tencentmaas.com/v1" },
       { label: "International", url: "https://tokenhub-intl.tencentmaas.com/v1/chat/completions", baseUrl: "https://tokenhub-intl.tencentmaas.com/v1" },
     ],
     models: [
-      { id: "hy4-flash", name: "Hunyuan hy4 Flash", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "hy4", name: "Hunyuan hy4", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "hy3", name: "Hunyuan hy3", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
-      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
-      { id: "kimi-k3", name: "Kimi K3", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
-      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
-      { id: "minimax-m4", name: "MiniMax M4" },
+      { id: "hy4-flash", name: "Hunyuan hy4 Flash", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"reasoning_effort":"no_think"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"] },
+      { id: "hy4", name: "Hunyuan hy4", thinking: true, effortLevels: ["high"], thinkingWire: {"off":{"reasoning_effort":"no_think"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"] },
+      { id: "deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"] },
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"] },
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, effortLevels: ["low","high","max"], thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1"] },
+      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"] },
+      { id: "kimi-k3", name: "Kimi K3", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"], fixedTemperature: true },
+      { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, thinkingLevels: ["low","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"], fixedTemperature: true },
+      { id: "minimax-m4", name: "MiniMax M4", thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"] },
       { id: "step-5", name: "Step 5" },
-      { id: "mimo-v2.6-pro", name: "MiMo V2.6 Pro" },
+      { id: "mimo-v2.6-pro", name: "MiMo V2.6 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"on":{"thinking":{"type":"enabled"}}}, thinkingBaseUrls: ["https://tokenhub.tencentmaas.com/v1","https://tokenhub.tencentmaas.cn/v1","https://tokenhub-intl.tencentmaas.com/v1","https://tokenhub-intl.tencentmaas.cn/v1"] },
     ],
   },
   {
@@ -627,13 +596,13 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "openai/gpt-oss-20b",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},
+    thinkingWireIf: [{"pattern":"^qwen/qwen3\\.8-27b$","wire":{"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},"effortLevels":["low","medium","high"],"thinkingBaseUrls":["https://api.groq.com/openai/v1"]}],
     endpoints: [
       { label: "Default", url: "https://api.groq.com/openai/v1/chat/completions", baseUrl: "https://api.groq.com/openai/v1" },
     ],
     models: [
-      { id: "openai/gpt-oss-20b", name: "GPT-OSS 20B", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "openai/gpt-oss-20b", name: "GPT-OSS 20B", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.groq.com/openai/v1"] },
+      { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.groq.com/openai/v1"] },
     ],
   },
   {
@@ -646,14 +615,12 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "gpt-oss-120b",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},
-    thinkingWireIf: [{"pattern":"gpt-oss","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}}],
     endpoints: [
       { label: "Default", url: "https://api.cerebras.ai/v1/chat/completions", baseUrl: "https://api.cerebras.ai/v1" },
     ],
     models: [
-      { id: "gpt-oss-120b", name: "GPT-OSS 120B", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "qwen-3.8-27b", name: "Qwen 3.8 27B", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "gpt-oss-120b", name: "GPT-OSS 120B", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://api.cerebras.ai/v1"] },
+      { id: "qwen-3.8-27b", name: "Qwen 3.8 27B", thinking: true, effortLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://api.cerebras.ai/v1"] },
     ],
   },
   {
@@ -664,15 +631,15 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     docs: "https://docs.siliconflow.cn/docs/api/chat-completions-post",
     apiKeyUrl: "https://cloud.siliconflow.cn/me/account/ak",
     defaultModel: "deepseek-ai/DeepSeek-V4-Flash",
-    canDisableThinking: true,
+    canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}},
     endpoints: [
       { label: "Default", url: "https://api.siliconflow.cn/v1/chat/completions", baseUrl: "https://api.siliconflow.cn/v1" },
     ],
     models: [
-      { id: "deepseek-ai/DeepSeek-V4-Flash", name: "DeepSeek V4 Flash", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "deepseek-ai/DeepSeek-V4-Pro", name: "DeepSeek V4 Pro", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
+      { id: "deepseek-ai/DeepSeek-V4.1-Flash", name: "DeepSeek V4.1 Flash 1214" },
+      { id: "deepseek-ai/DeepSeek-V4-Flash", name: "DeepSeek V4 Flash", thinking: true, thinkingLevels: ["high","max"], thinkingWire: {"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://api.siliconflow.cn/v1"] },
+      { id: "deepseek-ai/DeepSeek-V4-Pro", name: "DeepSeek V4 Pro" },
       { id: "zai-org/GLM-5.3", name: "GLM-5.3" },
       { id: "Qwen/Qwen3.8-27B", name: "Qwen3.8 27B" },
     ],
@@ -685,16 +652,16 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     docs: "https://build.nvidia.com/explore/discover",
     apiKeyUrl: "https://build.nvidia.com/",
     defaultModel: "nvidia/nemotron-3.5-lightning-30b-a3b",
-    canDisableThinking: true,
+    canDisableThinking: false,
     directBlocked: true,
     endpoints: [
       { label: "NVIDIA NIM", url: "https://integrate.api.nvidia.com/v1/chat/completions", baseUrl: "https://integrate.api.nvidia.com/v1" },
     ],
     models: [
-      { id: "nvidia/nemotron-3-ultra-550b-a55b", name: "Nemotron 3 Ultra 550B" },
-      { id: "nvidia/nemotron-3.5-super-vl-120b-a12b", name: "Nemotron 3.5 Super VL 120B" },
+      { id: "nvidia/nemotron-3-ultra-550b-a55b", name: "Nemotron 3 Ultra 550B", thinking: true, effortLevels: ["medium","high"], thinkingWire: {"off":{"reasoning_effort":"none"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://integrate.api.nvidia.com/v1"] },
+      { id: "nvidia/nemotron-3.5-super-vl-120b-a12b", name: "Nemotron 3.5 Super VL 120B", thinking: true, effortLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}, thinkingBaseUrls: ["https://integrate.api.nvidia.com/v1"] },
       { id: "nvidia/nemotron-3.5-lightning-30b-a3b", name: "Nemotron 3.5 Lightning 30B" },
-      { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
+      { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro", thinking: true, thinkingLevels: ["low","medium","high","max"], thinkingWire: {"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"},"max":{"reasoning_effort":"max"},"off":{"reasoning_effort":"low"}}, thinkingBaseUrls: ["https://integrate.api.nvidia.com/v1"] },
       { id: "minimaxai/minimax-m3.1-flash", name: "MiniMax M3.1 Flash" },
       { id: "z-ai/glm-5.3-flash", name: "GLM-5.3 Flash" },
     ],
@@ -708,19 +675,18 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     defaultModel: "gpt-6.2-sol",
     canDisableThinking: false,
     directBlocked: false,
-    thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}},
     endpoints: [
     ],
     models: [
-      { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", thinking: true, thinkingLevels: ["low","medium","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-6-luna", name: "GPT-6 Luna", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-5.6-sol", name: "GPT-5.6 Sol", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-5.6-terra", name: "GPT-5.6 Terra", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-5.6-luna", name: "GPT-5.6 Luna", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
-      { id: "gpt-chat-latest", name: "GPT-chat-latest" },
-      { id: "gpt-5.4-mini", name: "GPT-5.4 Mini", thinking: true, thinkingWire: {"off":{"reasoning_effort":"none"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"medium"},"high":{"reasoning_effort":"high"}} },
+      { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", thinking: true, thinkingLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
+      { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", thinking: true, thinkingLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
+      { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", thinking: true, effortLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
+      { id: "gpt-6-luna", name: "GPT-6 Luna", thinking: true, effortLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
+      { id: "gpt-5.6-sol", name: "GPT-5.6 Sol", thinking: true, effortLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
+      { id: "gpt-5.6-terra", name: "GPT-5.6 Terra", thinking: true, effortLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
+      { id: "gpt-5.6-luna", name: "GPT-5.6 Luna", thinking: true, effortLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
+      { id: "gpt-chat-latest", name: "GPT-chat-latest", thinkingBaseUrls: [] },
+      { id: "gpt-5.4-mini", name: "GPT-5.4 Mini", thinking: true, effortLevels: ["low","medium","high","xhigh"], thinkingBaseUrls: [] },
     ],
   },
   {
@@ -756,20 +722,21 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     canDisableThinking: true,
     directBlocked: true,
     hidden: true,
-    thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}},
     endpoints: [
       { label: "Default", url: "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions", baseUrl: "https://ark.cn-beijing.volces.com/api/coding/v3" },
     ],
     models: [
-      { id: "doubao-seed-evolving", name: "Doubao Seed Evolving", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "doubao-seed-2.1-pro", name: "Doubao Seed 2.1 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "doubao-seed-2.1-lite", name: "Doubao Seed 2.1 Lite", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "doubao-seed-2.0-mini", name: "Doubao Seed 2.0 Mini", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
+      { id: "doubao-seed-evolving", name: "Doubao Seed Evolving" },
+      { id: "doubao-seed-2.1-pro", name: "Doubao Seed 2.1 Pro" },
+      { id: "doubao-seed-2.1-lite", name: "Doubao Seed 2.1 Lite" },
+      { id: "doubao-seed-2.0-mini", name: "Doubao Seed 2.0 Mini" },
+      { id: "glm-5.4", name: "GLM-5.4" },
       { id: "glm-5.3", name: "GLM-5.3 (glm-latest)" },
       { id: "glm-5.3-flash", name: "GLM-5.3 Flash" },
-      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
-      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, thinkingWire: {"off":{"thinking":{"type":"disabled"}},"low":{"thinking":{"type":"enabled"}},"medium":{"thinking":{"type":"enabled"}},"high":{"thinking":{"type":"enabled"}}} },
+      { id: "deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214" },
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+      { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash" },
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
       { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
     ],
   },
@@ -781,25 +748,97 @@ export const PROVIDER_CATALOG: readonly CatalogProvider[] = [
     docs: "https://help.aliyun.com/model-studio/token-plan-personal-overview",
     apiKeyUrl: "https://bailian.console.aliyun.com/cn-beijing/subscription/token-plan/personal",
     defaultModel: "qwen3.8-flash",
-    canDisableThinking: false,
+    canDisableThinking: true,
     directBlocked: true,
     hidden: true,
-    thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}},
-    thinkingWireIf: [{"pattern":"glm-5\\.[34]","wire":{"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}}}],
     endpoints: [
       { label: "Default", url: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions", baseUrl: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1" },
     ],
     models: [
-      { id: "qwen4-max", name: "Qwen4 Max", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "qwen3.8-max", name: "Qwen 3.8 Max", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "qwen3.8-flash", name: "Qwen 3.8 Flash", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "deepseek-v4-pro-0813", name: "DeepSeek V4 Pro 0813", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "deepseek-v4-flash-0731", name: "DeepSeek V4 Flash 0731", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"low":{"enable_thinking":true},"medium":{"enable_thinking":true},"high":{"enable_thinking":true}} },
-      { id: "glm-5.4", name: "GLM-5.4", thinking: true, thinkingLevels: ["low","high"], thinkingWire: {"off":{"reasoning_effort":"low"},"low":{"reasoning_effort":"low"},"medium":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"}} },
+      { id: "qwen4-max", name: "Qwen4 Max", thinking: true, effortLevels: ["low","high","xhigh"], thinkingWire: {"off":{"enable_thinking":false},"low":{"reasoning_effort":"low"},"high":{"reasoning_effort":"high"},"xhigh":{"reasoning_effort":"xhigh"}}, thinkingBaseUrls: ["https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"] },
+      { id: "qwen3.8-max", name: "Qwen 3.8 Max", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"on":{"enable_thinking":true}}, thinkingBaseUrls: ["https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"] },
+      { id: "qwen3.8-flash", name: "Qwen 3.8 Flash", thinking: true, thinkingWire: {"off":{"enable_thinking":false},"on":{"enable_thinking":true}}, thinkingBaseUrls: ["https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"] },
+      { id: "deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214" },
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro" },
+      { id: "deepseek-v4-pro-0813", name: "DeepSeek V4 Pro 0813" },
+      { id: "deepseek-v4-flash-0731", name: "DeepSeek V4 Flash 0731" },
+      { id: "glm-5.4", name: "GLM-5.4" },
     ],
   },
 ] as const;
 
 export const findProvider = (key: string): CatalogProvider | undefined => PROVIDER_CATALOG.find((p) => p.key === key);
+
+export function catalogBaseUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return undefined;
+    return url.origin + url.pathname.replace(/\/+$/, "").replace(/\/(chat\/completions|messages|responses)$/, "");
+  } catch { return undefined; }
+}
+
+export function catalogThinkingScopeMatches(baseUrl: string, policy: CatalogThinkingScope): boolean {
+  const endpoint = catalogBaseUrl(baseUrl);
+  if (!endpoint) return false;
+  if (policy.thinkingBaseUrls?.includes(endpoint)) return true;
+  const workspace = /^https:\/\/ws-[a-z0-9]+\.([a-z0-9-]+)\.maas\.aliyuncs\.com\/compatible-mode\/v1$/.exec(endpoint);
+  return !!workspace && policy.thinkingWorkspaceRegions?.includes(workspace[1]) === true;
+}
+
+export type CatalogEndpointMatch =
+  | { provider: CatalogProvider; endpoint: CatalogEndpoint; kind: "primary" | "compatibility" }
+  | { provider: CatalogProvider; endpoint?: undefined; kind: "scoped" };
+
+export function findCatalogEndpointMatch(baseUrl: string, protocol?: string): CatalogEndpointMatch | undefined {
+  const endpoint = catalogBaseUrl(baseUrl);
+  if (!endpoint) return undefined;
+  const candidates = PROVIDER_CATALOG.filter(p => !protocol || p.protocol === protocol);
+  const explicit: CatalogEndpointMatch[] = [];
+  for (const provider of candidates) {
+    const primary = provider.endpoints.find(e => catalogBaseUrl(e.baseUrl) === endpoint);
+    if (primary) explicit.push({ provider, endpoint: primary, kind: "primary" });
+    else {
+      const compatibility = provider.compatibilityEndpoints?.find(e => catalogBaseUrl(e.baseUrl) === endpoint);
+      if (compatibility) explicit.push({ provider, endpoint: compatibility, kind: "compatibility" });
+    }
+  }
+  if (explicit.length) return explicit.length === 1 ? explicit[0] : undefined;
+  // Verified product scopes identify the provider, not a preset or relay target.
+  const scoped = candidates.filter(p => p.key !== "llm" &&
+    [...p.models, ...(p.thinkingWireIf ?? [])].some(rule => catalogThinkingScopeMatches(endpoint, rule)));
+  return scoped.length === 1 ? { provider: scoped[0], kind: "scoped" } : undefined;
+}
+
+export function findCatalogProviderByEndpoint(baseUrl: string, protocol?: string): CatalogProvider | undefined {
+  const provider = findCatalogEndpointMatch(baseUrl, protocol)?.provider;
+  return provider?.key === "llm" ? undefined : provider;
+}
+
+// Historical payloads are JSON: object key order has no meaning, array order does.
+export function catalogThinkingPayloadEquals(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+      a.every((value, i) => catalogThinkingPayloadEquals(value, b[i]));
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key =>
+    Object.prototype.hasOwnProperty.call(right, key) && catalogThinkingPayloadEquals(left[key], right[key]));
+}
+
+export function findCatalogThinkingPolicy(provider: CatalogProvider | undefined, model: string, baseUrl?: string) {
+  if (!provider) return undefined;
+  const endpoint = baseUrl?.trim() || provider.endpoints[0]?.baseUrl;
+  if (!endpoint) return undefined;
+  const preset = provider.models.find(row => row.id === model);
+  if (preset) {
+    return catalogThinkingScopeMatches(endpoint, preset) ? preset : undefined;
+  }
+  const rule = provider.thinkingWireIf?.find(row => new RegExp(row.pattern).test(model));
+  if (!rule || !catalogThinkingScopeMatches(endpoint, rule)) return undefined;
+  return { thinkingWire: rule.wire, thinkingLevels: undefined, effortLevels: rule.effortLevels, fixedTemperature: rule.fixedTemperature };
+}

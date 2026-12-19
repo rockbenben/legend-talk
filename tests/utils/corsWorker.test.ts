@@ -1,5 +1,12 @@
 import worker from '../../scripts/cors-proxy-worker.js?raw';
+// @ts-expect-error The copy-pasteable Cloudflare Worker is deliberately standalone JS.
+import relay from '../../scripts/cors-proxy-worker.js';
 import { PROVIDER_CATALOG } from '../../src/adapters/providerCatalog.generated';
+import { getAllAdapters } from '../../src/adapters/registry';
+import { DEFAULT_CORS_PROXY, proxyWouldServe } from '../../src/utils/prompt';
+
+const relayRequest = (target: string, headers?: HeadersInit) =>
+  new Request(DEFAULT_CORS_PROXY + '/' + target, { method: 'POST', headers, body: '{}' });
 
 // scripts/cors-proxy-worker.js 是【唯一一份】Worker 代码：线上那台照它部署，
 // README（含全部翻译）也只是链接到它。以前 18 份 README 各内嵌一份副本，
@@ -11,52 +18,59 @@ const readmes = import.meta.glob('../../{README.md,README.zh.md,docs/i18n/README
 }) as Record<string, string>;
 
 describe('CORS Worker', () => {
-  it('目标由部署方声明 —— 少了 host 白名单或 https 检查就退化回开放代理', () => {
-    expect(worker).toContain('const ALLOWED_HOSTS');
-    expect(worker).toContain('ALLOWED_HOSTS.has(target.host)');
-    expect(worker).toMatch(/target\.protocol !== "https:"/);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['http://api.openai.com/v1/chat/completions', 400],
+    ['https://127.0.0.1:11434/v1', 403],
+    ['https://example.com/v1', 403],
+  ])('rejects non-HTTPS or non-allowlisted targets (%s) without fetching', async (target, status) => {
+    const upstream = vi.fn();
+    vi.stubGlobal('fetch', upstream);
+    const result = await relay.fetch(relayRequest(target), undefined, undefined);
+    expect(result.status).toBe(status);
+    expect(upstream).not.toHaveBeenCalled();
   });
 
-  it('白名单里没有本地回环 —— 那会让 worker 去打它自己的内网', () => {
-    const hosts = [...worker.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-    const bad = hosts.filter((h) => /^(127\.|10\.|192\.168\.|localhost|0\.0\.0\.0)/.test(h));
-    expect(bad, `不该出现在白名单里：${bad.join(', ')}`).toEqual([]);
-  });
-
-  it('白名单覆盖本 app 收录的每个 provider 及目录 HTTPS 端点 —— 漏一个的表现是它一开代理就 403', async () => {
-    const listed = new Set([...worker.matchAll(/"([a-z0-9.-]+\.[a-z]{2,})"/g)].map((m) => m[1]));
-    const { getAllAdapters } = await import('../../src/adapters/registry');
-    const missing: string[] = [];
-    const checkUrl = (id: string, u: string) => {
-      const parsed = new URL(u);
-      if (parsed.protocol !== 'https:') return;
-      const host = parsed.host;
-      // 本地服务同源可达、本就不需要代理，见上一条
-      if (/^(127\.|10\.|192\.168\.|localhost|0\.0\.0\.0)/.test(host)) return;
-      if (!listed.has(host)) missing.push(`${id} → ${host}`);
-    };
-    for (const a of getAllAdapters()) {
-      const base = (a as unknown as { baseUrl?: string }).baseUrl;
-      const eps = ((a as unknown as { endpoints?: Array<{ url: string }> }).endpoints ?? []).map((e) => e.url);
-      for (const u of new Set([base, ...eps].filter((u): u is string => Boolean(u)))) {
-        checkUrl(a.id, u);
-      }
+  it('can forward only the built-in relay routes used by app presets, including saved aliases', async () => {
+    const upstream = vi.fn((_url: string) => new Response('data: [DONE]'));
+    vi.stubGlobal('fetch', upstream);
+    const adapters = new Map(getAllAdapters().map(adapter => [adapter.id, adapter]));
+    const routes = PROVIDER_CATALOG.flatMap(provider => {
+      const adapter = adapters.get(provider.key);
+      if (!adapter || adapter.id === 'llm') return [];
+      return [...provider.endpoints, ...provider.compatibilityEndpoints ?? []]
+        .filter(ep => proxyWouldServe(adapter, ep.baseUrl, DEFAULT_CORS_PROXY));
+    });
+    expect(routes.length).toBeGreaterThan(0);
+    for (const { url } of routes) {
+      const result = await relay.fetch(relayRequest(url), undefined, undefined);
+      expect(result.status, url).toBe(200);
+      expect(upstream).toHaveBeenLastCalledWith(new URL(url).href, expect.anything());
     }
-    for (const p of PROVIDER_CATALOG) {
-      for (const ep of p.endpoints) checkUrl(p.key, ep.url);
-    }
-    expect([...new Set(missing)], `白名单缺：${missing.join(', ')}`).toEqual([]);
   });
 
-  it('带分享短链的两个端点 —— 分享链接里烘着本机地址，少了它旧链接就全死', () => {
-    // 客户端契约：POST /shorten（body 是 base64，回 {id}）+ GET /s/{id}（回纯文本）。
-    // 见 ChatView 的分享逻辑与 SharedView 的 s: 解析。这两条曾经被"精简"掉过一次，
-    // 表现是新分享静默退回长链接、已发出的短链全部 404 —— 客户端有兜底所以不报错。
-    expect(worker).toContain('"/shorten"');
-    expect(worker).toContain('/s/');
-    expect(worker).toContain('LINKS');
-    // 必须排在目标解析之前，否则会被当成畸形转发目标
-    expect(worker.indexOf('"/shorten"')).toBeLessThan(worker.indexOf('ALLOWED_HOSTS.has(target.host)'));
+  it('stores and reopens a share link without invoking the upstream relay', async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal('fetch', upstream);
+    const values = new Map<string, string>();
+    const env = { LINKS: {
+      put: async (key: string, value: string) => { values.set(key, value); },
+      get: async (key: string) => values.get(key) ?? null,
+    } };
+    const origin = 'https://app.example';
+    const payload = 'ZXhhbXBsZQ';
+    const start = await relay.fetch(new Request(DEFAULT_CORS_PROXY + '/shorten', {
+      method: 'POST', body: payload, headers: { origin },
+    }), env, undefined);
+    expect(start.status).toBe(200);
+    expect(start.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    const { id } = await start.json();
+    expect(id).toBeTruthy();
+    const result = await relay.fetch(new Request(DEFAULT_CORS_PROXY + '/s/' + id), env, undefined);
+    expect(result.status).toBe(200);
+    expect(await result.text()).toBe(payload);
+    expect(upstream).not.toHaveBeenCalled();
   });
 
   it('短链不过期，按条数淘汰 —— 分享出去的链接不该到期自杀', () => {
@@ -75,17 +89,26 @@ describe('CORS Worker', () => {
     expect(worker).toContain('crypto.randomUUID().replace(/-/g, "")');
   });
 
-  it('转发请求头用白名单 —— 黑名单挡不住上游明天新增的头', () => {
-    expect(worker).toContain('FORWARDED_HEADERS');
-    expect(worker).toContain('FORWARDED_HEADERS.has(');
-    // 凭据与目录声明的必传会话头必须在列，否则代理会静默剥掉或预检失败
-    const required = new Set(['authorization', 'x-api-key', 'x-goog-api-key', 'user-agent']);
-    for (const p of PROVIDER_CATALOG) {
-      if (p.sessionHeader) required.add(p.sessionHeader.toLowerCase());
-    }
-    for (const h of required) {
-      expect(worker, `${h} 不在转发白名单里`).toContain(`"${h}"`);
-    }
+  it.each([
+    ['https://api.openai.com/v1/chat/completions', { authorization: 'Bearer mock' }],
+    ['https://api.anthropic.com/v1/messages', { 'x-api-key': 'mock', 'anthropic-version': 'test', 'anthropic-dangerous-direct-browser-access': 'true' }],
+    ['https://generativelanguage.googleapis.com/v1beta/models/test:streamGenerateContent?alt=sse', { 'x-goog-api-key': 'mock' }],
+  ] as const)('forwards required app headers for %s but not browser credentials', async (target, headers) => {
+    const upstream = vi.fn((_url: string, _init: RequestInit) => new Response('data: [DONE]'));
+    vi.stubGlobal('fetch', upstream);
+    const request = relayRequest(target, {
+      'content-type': 'application/json', accept: 'text/event-stream', cookie: 'omit=me', origin: 'https://app.example',
+      ...headers,
+    } as Record<string, string>);
+    const result = await relay.fetch(request, undefined, undefined);
+    expect(result.status).toBe(200);
+    const sent = new Headers(upstream.mock.calls[0][1].headers);
+    for (const [key, value] of Object.entries(headers)) expect(sent.get(key)).toBe(value);
+    expect(sent.get('content-type')).toBe('application/json');
+    expect(sent.get('accept')).toBe('text/event-stream');
+    expect(sent.has('cookie')).toBe(false);
+    expect(sent.has('origin')).toBe(false);
+    expect(result.headers.get('Access-Control-Allow-Origin')).toBe('https://app.example');
   });
 
   it('上游失败也带 CORS 头 —— 否则浏览器只报跨域，真实原因到不了用户眼前', () => {

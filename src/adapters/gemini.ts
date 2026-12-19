@@ -1,7 +1,8 @@
+import { normalizeNativeAdapterBaseUrl } from './endpoints';
 import type { LLMAdapter, ChatParams, ModelOption } from '../types';
 import { parseStreamEvents } from './sse';
 import { findProvider } from './providerCatalog.generated';
-import { resolveThinkingWire, resolveThinkingWireSpec } from './thinking';
+import { catalogRequestThinking, catalogWire } from './thinking';
 
 const CATALOG =
   findProvider('gemini') ??
@@ -22,7 +23,7 @@ const CATALOG =
 export class GeminiAdapter implements LLMAdapter {
   id = 'gemini';
   name = 'Google Gemini';
-  models: ModelOption[] = CATALOG.models.map((m) => ({ id: m.id, name: m.name, ...(m.thinkingWire ? { thinkingWire: m.thinkingWire } : {}) }));
+  models: ModelOption[] = CATALOG.models.map(({ id, name }) => ({ id, name }));
   defaultModel = CATALOG.defaultModel;
   docsUrl = CATALOG.docs;
   apiKeyUrl = CATALOG.apiKeyUrl;
@@ -38,20 +39,18 @@ export class GeminiAdapter implements LLMAdapter {
   withBaseUrl(baseUrl: string): GeminiAdapter {
     if (baseUrl === this.baseUrl) return this;
     const next = new GeminiAdapter();
-    next.baseUrl = baseUrl;
+    next.baseUrl = normalizeNativeAdapterBaseUrl(this.id, baseUrl);
     return next;
   }
 
   /** 与 chat() 里取形态那行同一条判据 —— 界面显示控件 ⇔ 请求真会带思考参数。 */
   supportsThinking(model: string): boolean {
-    return Boolean(resolveThinkingWireSpec(this.models, CATALOG.thinkingWire, model, CATALOG.thinkingWireIf));
+    return Boolean(catalogWire(this.id, model, this.baseUrl));
   }
 
   async *chat(params: ChatParams): AsyncGenerator<string> {
     if (!params.apiKey) throw new Error('Missing API key');
     const model = params.model || CATALOG.defaultModel || '';
-    const isListed = this.models.some((m) => m.id === model);
-    const level = params.thinkingLevel ?? (isListed ? 'off' : 'auto');
 
     // system 单独走 systemInstruction；其余按 user/model 交替。
     // ⚠ 空 text 会被 Gemini 400，所以没有 system 时整个字段省略。
@@ -79,7 +78,7 @@ export class GeminiAdapter implements LLMAdapter {
         // 思考档位逐 SKU 由目录给，形态本身就带 generationConfig 这一层。
         // 关闭态发的是该 SKU 的最低档而不是省略 —— Gemini 3 没有关闭开关，
         // 省略会落到服务端默认档位，用户点了「关」反而按中档计费。
-        ...(resolveThinkingWire(this.models, CATALOG.thinkingWire, model, level, CATALOG.thinkingWireIf) ?? {}),
+        ...(catalogRequestThinking(this.id, model, this.baseUrl, params.thinkingLevel) ?? {}),
       }),
       signal: params.signal,
     });

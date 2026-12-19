@@ -1,9 +1,9 @@
+import { isCatalogRelayEndpoint } from '../adapters/endpoints';
 import { useSettingsStore } from '../stores/settings';
 import { flushConversationStorage, useConversationStore } from '../stores/conversations';
 import { getAdapter } from '../adapters/registry';
 import type { LLMAdapter } from '../types';
 import { findProvider } from '../adapters/providerCatalog.generated';
-import { OpenAICompatibleAdapter } from '../adapters/openai-compatible';
 import { STALL_TIMEOUT_MS } from '../adapters/sse';
 const DIRECTIVE = ' Address the topic directly, using the role and voice described above. Skip pleasantries and filler.';
 
@@ -106,9 +106,7 @@ export const DEFAULT_CORS_PROXY = 'https://cors.api2026.workers.dev';
 export function isOfficialUrl(adapter: LLMAdapter, url: string | undefined): boolean {
   const u = url?.trim().replace(/\/+$/, '');
   if (!u) return true; // 留空 = 用官方默认
-  if (u === adapter.baseUrl?.replace(/\/+$/, '')) return true;
-  const eps = (adapter as { endpoints?: Array<{ url: string }> }).endpoints ?? [];
-  return eps.some((e) => e.url.replace(/\/+$/, '') === u);
+  return isCatalogRelayEndpoint(adapter.id, u);
 }
 
 /**
@@ -155,7 +153,8 @@ export function resolveProvider(settings = useSettingsStore.getState()) {
 
   // Custom provider: inject user's base URL, require it
   if (isCustom) {
-    adapter = new OpenAICompatibleAdapter('llm', adapter.name, settings.customBaseUrl, []);
+    if (!adapter.withBaseUrl) return null;
+    adapter = adapter.withBaseUrl(settings.customBaseUrl.trim());
   }
 
   // A regional endpoint the user picked, or a gateway they typed. Cloning keeps

@@ -38,6 +38,8 @@ const ALLOWED_HOSTS = new Set([
   "api.together.ai",
   "api.together.xyz",
   "api.x.ai",
+  "api.grok.com",
+  "us.api.grok.com",
   "generativelanguage.googleapis.com",
   "integrate.api.nvidia.com",
   "openrouter.ai",

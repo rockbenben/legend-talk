@@ -7,7 +7,7 @@ const { CheckableTag } = Tag;
 import { ArrowLeftOutlined, EditOutlined, DeleteOutlined, PlusOutlined, ImportOutlined, ExportOutlined, ShareAltOutlined, ApiOutlined, SettingOutlined, UsergroupAddOutlined, DatabaseOutlined, DownOutlined, CheckCircleOutlined, LoadingOutlined } from '@ant-design/icons';
 import { useSettingsStore } from '../stores/settings';
 import { getAllAdapters, getAdapter, PROVIDER_GROUPS, CUSTOM_ENDPOINTS } from '../adapters/registry';
-import { canDisableThinking, isBinaryThinkingModel, isCustomModel, thinkingSelectValue, selectableThinkingLevels } from '../adapters/thinking';
+import { catalogWire, canDisableThinking, isBinaryThinkingModel, isCustomModel, thinkingSelectValue, selectableThinkingLevels } from '../adapters/thinking';
 import type { ThinkingLevel } from '../types';
 import { resolveProvider, probeConnection, proxyWouldServe, isProviderConfigured, isOfficialUrl } from '../utils/prompt';
 import { getStorageUsage } from '../utils/storage';
@@ -63,12 +63,12 @@ export function SettingsView() {
   // 当前【这个型号】有没有「关闭思考」这一档 —— 没有的话最低档仍在推理、仍在计费。
   // 逐 SKU 判：同一家里可以两种能力都有（openai 的 luna 收 none、astra 只到 low）。
   const thinkingIsCustom = isCustomModel(settings.defaultProvider, settings.defaultModel);
-  const thinkingCanDisable = canDisableThinking(settings.defaultProvider, settings.defaultModel);
+  const thinkingCanDisable = canDisableThinking(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider]);
   // 该型号真有的档（目录逐型号下发）+ 存值的钳位 —— 显示的必须等于线上真发的那一档。
-  const thinkingLevels = selectableThinkingLevels(settings.defaultProvider, settings.defaultModel);
+  const thinkingLevels = selectableThinkingLevels(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider]);
   // 二元型号（线上三档同一份 body）只给一个「开」—— 摆低/中/高是骗人
-  const thinkingBinary = isBinaryThinkingModel(settings.defaultProvider, settings.defaultModel);
-  const thinkingLevelValue = thinkingSelectValue(settings.defaultProvider, settings.defaultModel, settings.thinkingLevel);
+  const thinkingBinary = isBinaryThinkingModel(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider]);
+  const thinkingLevelValue = thinkingSelectValue(settings.defaultProvider, settings.defaultModel, settings.thinkingLevel, settings.baseUrlByProvider[settings.defaultProvider]);
   // 当前服务商的全部 SKU —— 模型框的 filterOption 用它判「输入是不是已选中的型号」
   const knownModelIds = new Set((currentAdapter?.models ?? []).map((m) => m.id));
   // 能换地址的适配器 —— 现在【每一家】都能（claude / gemini 两个原生适配器也
@@ -349,7 +349,7 @@ export function SettingsView() {
             placeholder={t('settings.apiKeyPlaceholder', { provider: currentAdapter?.name || '' })}
           />
         </Form.Item>
-        {(currentAdapter?.supportsThinking?.(settings.defaultModel) ?? true) && (() => {
+        {Boolean(catalogWire(settings.defaultProvider, settings.defaultModel, settings.baseUrlByProvider[settings.defaultProvider])) && (() => {
           const thinkingOptions = [
             ...(thinkingIsCustom ? [{ value: 'auto', label: t('settings.thinkingAuto') }] : []),
             { value: 'off', label: thinkingCanDisable ? t('settings.thinkingOff') : t('settings.thinkingMin') },

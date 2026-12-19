@@ -1,6 +1,8 @@
+import { PROVIDER_CATALOG } from '../../src/adapters/providerCatalog.generated';
 import { useSettingsStore, PROVIDER_KEYED_FIELDS } from '../../src/stores/settings';
 import { PROVIDER_ID_MIGRATIONS, PROXY_BY_DEFAULT, getAdapter } from '../../src/adapters/registry';
 import * as registry from '../../src/adapters/registry';
+import { resolveProvider, DEFAULT_CORS_PROXY } from '../../src/utils/prompt';
 import { prepareSettingsImport } from '../../src/utils/settingsSync';
 
 beforeEach(() => {
@@ -9,6 +11,73 @@ beforeEach(() => {
 });
 
 describe('settingsStore', () => {
+  it.each([
+    ['grok', 'grok-4.6', 'https://api.x.ai/v1', 'medium', 'medium'],
+    ['opencodeZen', 'deepseek-v4.1-flash', 'https://opencode.ai/zen/v1', 'high', 'high'],
+  ] as const)('replays a v4 %s configuration through its original relay target', async (id, model, address, level, effort) => {
+    const legacy = { defaultProvider: id, defaultModel: model, thinkingLevel: level,
+      apiKeys: { [id]: 'mock' }, baseUrlByProvider: { [id]: address }, corsEnabled: { [id]: true } };
+    localStorage.setItem('legend-talk-settings', JSON.stringify({ version: 4, state: legacy }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState()).toMatchObject(legacy);
+    const cfg = resolveProvider()!;
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(
+      'data: {"choices":[{"delta":{"content":"ok"}}]}\\n\\ndata: [DONE]\\n\\n', { status: 200 }
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      for await (const _part of cfg.adapter.chat({ messages: [], ...cfg })) { /* consume stream */ }
+      const [url, req] = fetchMock.mock.calls[0];
+      expect(url).toBe(DEFAULT_CORS_PROXY + '/' + address + '/chat/completions');
+      expect(JSON.parse(req.body as string)).toMatchObject({ model, reasoning_effort: effort });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['https://opencode.ai/zen/go/v1', 'https://opencode.ai/inference/go/openai/v1'])(
+    'preserves Go session headers for saved Custom %s configuration',
+    async (address) => {
+      localStorage.setItem('legend-talk-settings', JSON.stringify({ version: 4, state: {
+        defaultProvider: 'llm', defaultModel: 'mimo-v2.6-flash', customBaseUrl: address,
+        apiKeys: { llm: 'mock' },
+      } }));
+      await useSettingsStore.persist.rehydrate();
+      const cfg = resolveProvider()!;
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: [DONE]'));
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        for await (const _part of cfg.adapter.chat({ messages: [], ...cfg, sessionId: 'old-room' })) { /* consume */ }
+        const [url, req] = fetchMock.mock.calls[0];
+        expect(url).toBe(address + '/chat/completions');
+        expect(new Headers(req.headers).get('x-opencode-session')).toBe('old-room');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it('preserves saved Claude relay for the official root and sends native thinking to /v1/messages', async () => {
+    const legacy = { defaultProvider: 'claude', defaultModel: 'claude-sonnet-5-5', thinkingLevel: 'high',
+      apiKeys: { claude: 'mock' }, baseUrlByProvider: { claude: 'https://api.anthropic.com' },
+      corsEnabled: { claude: true } };
+    localStorage.setItem('legend-talk-settings', JSON.stringify({ version: 4, state: legacy }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState()).toMatchObject(legacy);
+    const cfg = resolveProvider()!;
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: [DONE]'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      for await (const _part of cfg.adapter.chat({ messages: [], ...cfg })) { /* consume */ }
+      const [url, req] = fetchMock.mock.calls[0];
+      expect(url).toBe(DEFAULT_CORS_PROXY + '/https://api.anthropic.com/v1/messages');
+      expect(JSON.parse(req.body as string)).toMatchObject({
+        thinking: { type: 'adaptive' }, output_config: { effort: 'high' },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([3, 4])('rehydrates a v%s AtlasCloud account after its adapter is retired', async version => {
     const lookup = getAdapter;
     const spy = vi.spyOn(registry, 'getAdapter').mockImplementation(id => id === 'atlascloud' ? undefined : lookup(id));
@@ -31,7 +100,7 @@ describe('settingsStore', () => {
     const state = useSettingsStore.getState();
     expect(state.apiKeys).toEqual({});
     expect(state.defaultProvider).toBe('deepseek');
-    expect(state.defaultModel).toBe('deepseek-flash'); // 目录默认(曾为手抄死串 deepseek-v4-flash,见 settings.ts 注释)
+    expect(state.defaultModel).toBe(PROVIDER_CATALOG.find(p => p.key === 'deepseek')?.defaultModel); // 目录默认(曾为手抄死串 deepseek-v4-flash,见 settings.ts 注释)
     expect(state.theme).toBe('light');
     expect(state.corsProxy).toBe('https://cors.api2026.workers.dev');
   });
@@ -151,7 +220,7 @@ describe('settingsStore', () => {
       const s = () => useSettingsStore.getState();
       // Local device: on deepseek with the catalog default active.
       expect(s().defaultProvider).toBe('deepseek');
-      expect(s().defaultModel).toBe('deepseek-flash');
+      expect(s().defaultModel).toBe(PROVIDER_CATALOG.find(p => p.key === 'deepseek')?.defaultModel);
       const { next } = prepareSettingsImport({
         defaultProvider: 'openai', defaultModel: 'gpt-5.6',
         modelByProvider: { deepseek: 'deepseek-v4-pro', openai: 'gpt-5.6' },
@@ -267,15 +336,11 @@ describe('settingsStore', () => {
 describe('切服务商 / 新装 的默认型号来自目录', () => {
   // 曾经 restore 与初始值都拿 models[0](或更糟:硬编码字面量),与目录的
   // defaultModel 语义错位 —— claude 新面孔落 opus 顶档、tokenhub 落 preview。
-  it('initial defaultModel is deepseek 的目录默认,不是快照字面量', () => {
-    const dm = useSettingsStore.getInitialState().defaultModel;
-    expect(dm).toBe('deepseek-flash');
-  });
   it('switching to a never-used provider lands on its catalog default', () => {
     const store = useSettingsStore.getState();
-    const prev = store.defaultProvider;
-    useSettingsStore.getState().setDefaultProvider('claude');
-    expect(useSettingsStore.getState().defaultModel).toBe('claude-sonnet-5-5');
-    useSettingsStore.setState({ defaultProvider: prev, defaultModel: store.defaultModel, modelByProvider: {} });
+    const claude = PROVIDER_CATALOG.find(p => p.key === 'claude')!;
+    expect(claude.defaultModel).toBeDefined();
+    store.setDefaultProvider('claude');
+    expect(useSettingsStore.getState().defaultModel).toBe(claude.defaultModel);
   });
 });

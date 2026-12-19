@@ -2,7 +2,7 @@ import type { LLMAdapter, ModelOption } from '../types';
 import { OpenAICompatibleAdapter } from './openai-compatible';
 import { AnthropicAdapter } from './anthropic';
 import { GeminiAdapter } from './gemini';
-import { findProvider, PROVIDER_CATALOG } from './providerCatalog.generated';
+import { findCatalogProviderByEndpoint, findProvider, PROVIDER_CATALOG } from './providerCatalog.generated';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 厂商事实（模型清单、区域端点、文档与控制台链接、逐 SKU 思考 wire）来自
@@ -30,19 +30,8 @@ interface FromCatalogOpts {
   baseUrl?: string;
 }
 
-const normOpenAICompatBase = (url: string): string =>
-  url.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/i, '').toLowerCase();
-
 function sessionHeaderForUrl(baseUrl: string): string | undefined {
-  const target = normOpenAICompatBase(baseUrl);
-  if (!target) return undefined;
-  for (const p of PROVIDER_CATALOG) {
-    if (!p.sessionHeader) continue;
-    if (p.endpoints.some((e) => normOpenAICompatBase(e.baseUrl) === target || normOpenAICompatBase(e.url) === target)) {
-      return p.sessionHeader;
-    }
-  }
-  return undefined;
+  return findCatalogProviderByEndpoint(baseUrl, 'openai')?.sessionHeader;
 }
 
 /** adapter id 【就是】目录 key —— 不另起本地别名，省掉一张只会漂的对照表。 */
@@ -53,21 +42,12 @@ function fromCatalog(key: string, opts: FromCatalogOpts): OpenAICompatibleAdapte
   const eps = p.endpoints.map((e) => ({ label: e.label, url: e.baseUrl }));
   if (!eps.length && !opts.baseUrl) throw new Error(`providerCatalog 的 "${key}" 没有端点，需在本地给出 baseUrl`);
 
-  // 思考参数的线格式逐 SKU 从目录搬过来 —— 不再由本地按 provider 猜一种形态。
-  // 目录没给形态的 SKU（已知不思考，或这家没有已知形态）就没有这个字段，
-  // 适配器据此一个参数都不发。
-  const models: ModelOption[] = p.models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    ...(m.thinkingWire ? { thinkingWire: m.thinkingWire } : {}),
-  }));
+  const models: ModelOption[] = p.models.map(({ id, name }) => ({ id, name }));
 
   return new OpenAICompatibleAdapter(id, opts.name ?? p.label, opts.baseUrl ?? eps[0].url, models, {
     docsUrl: p.docs,
     apiKeyUrl: p.apiKeyUrl,
     ...(p.defaultModel ? { defaultModel: p.defaultModel } : {}),
-    fallbackThinkingWire: p.thinkingWire,
-    ...(p.thinkingWireIf ? { thinkingWireIf: p.thinkingWireIf } : {}),
     group: opts.group,
     // 目录 hidden：默认选择器过滤，行为层照常（已存配置/导入/解析不受影响）。
     ...(p.hidden ? { hidden: true as const } : {}),

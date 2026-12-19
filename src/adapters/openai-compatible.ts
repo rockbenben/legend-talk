@@ -1,6 +1,6 @@
-import type { LLMAdapter, ModelOption, ChatParams, ThinkingWire, ThinkingWireRule, EndpointOption } from '../types';
+import type { LLMAdapter, ModelOption, ChatParams, EndpointOption } from '../types';
 import { parseStreamEvents } from './sse';
-import { resolveThinkingWire, resolveThinkingWireSpec } from './thinking';
+import { catalogRequestThinking, catalogWire } from './thinking';
 
 interface AdapterOpts {
   docsUrl?: string;
@@ -9,12 +9,6 @@ interface AdapterOpts {
   /** 默认在选择器隐藏（目录 hidden），只是 UI 过滤，不影响已存配置与请求。 */
   hidden?: boolean;
   endpoints?: EndpointOption[];
-  /**
-   * 用户手填的、不在 models 清单里的 SKU 该发的思考参数。清单内的 SKU 一律用
-   * 它自己的 thinkingWire —— 同一家的形态可以逐 SKU 不同，拿这个套上去会 4xx。
-   */
-  fallbackThinkingWire?: ThinkingWire;
-  thinkingWireIf?: readonly ThinkingWireRule[];
   /** 开箱默认型号，随目录下发；见 LLMAdapter.defaultModel 的注释。 */
   defaultModel?: string;
   /** 必传会话头名（如 opencodeGo 的 x-opencode-session）。 */
@@ -35,8 +29,6 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
   defaultModel?: string;
   hidden?: boolean;
   endpoints?: EndpointOption[];
-  private fallbackThinkingWire?: ThinkingWire;
-  private thinkingWireIf?: readonly ThinkingWireRule[];
   private sessionHeader?: string;
   private resolveSessionHeader?: (baseUrl: string) => string | undefined;
   private opts?: AdapterOpts;
@@ -55,8 +47,6 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
     this.group = opts?.group;
     this.hidden = opts?.hidden;
     this.endpoints = opts?.endpoints;
-    this.fallbackThinkingWire = opts?.fallbackThinkingWire;
-    this.thinkingWireIf = opts?.thinkingWireIf;
     this.sessionHeader = opts?.sessionHeader;
     this.resolveSessionHeader = opts?.resolveSessionHeader;
   }
@@ -67,7 +57,7 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
    * 没有形态时（已知不思考，或这家没有已知形态）返回 false。
    */
   supportsThinking(model: string): boolean {
-    return Boolean(resolveThinkingWireSpec(this.models, this.fallbackThinkingWire, model, this.thinkingWireIf));
+    return Boolean(catalogWire(this.id, model, this.baseUrl));
   }
 
   /** Same provider on a different host — a regional endpoint the user picked,
@@ -91,12 +81,7 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
       stream: true,
     };
     if (params.model) body.model = params.model;
-    // 思考参数：逐 SKU 查表，没有条目就一个字段都不发。
-    // 清单内的 SKU 用它自己的形态；用户手填的未列出 SKU 能力未知，退到本
-    // provider 的通用形态（fallbackThinkingWire）—— 与 web-tools 的三路门控一致。
-    const isListed = this.models.some((m) => m.id === params.model);
-    const level = params.thinkingLevel ?? (isListed ? 'off' : 'auto');
-    const slot = resolveThinkingWire(this.models, this.fallbackThinkingWire, params.model, level, this.thinkingWireIf);
+    const slot = catalogRequestThinking(this.id, params.model, this.baseUrl, params.thinkingLevel);
     if (slot) Object.assign(body, slot);
 
     const response = await fetch(url, {
@@ -121,7 +106,17 @@ export class OpenAICompatibleAdapter implements LLMAdapter {
 
     for await (const event of parseStreamEvents(response)) {
       const content = event.choices?.[0]?.delta?.content;
-      if (typeof content === 'string' && content) yield content;
+      if (typeof content === 'string' && content) {
+        yield content;
+      } else if (this.id === 'mistral' && Array.isArray(content)) {
+        // The transition delta can carry both the final thinking chunk and the first answer text.
+        // https://docs.mistral.ai/inference/conversations/reasoning#streaming
+        for (const chunk of content as unknown[]) {
+          if (!chunk || typeof chunk !== 'object') continue;
+          const { type, text } = chunk as { type?: unknown; text?: unknown };
+          if (type === 'text' && typeof text === 'string' && text) yield text;
+        }
+      }
     }
   }
 

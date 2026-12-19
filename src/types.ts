@@ -8,28 +8,9 @@ export interface Character {
 
 export type ThinkingLevel = 'auto' | 'off' | 'low' | 'medium' | 'high';
 
-/** 各档位该往请求体里合并的字段。缺档位键 = 该档位不发任何参数。 */
-export type ThinkingWire = Partial<Record<ThinkingLevel, Record<string, unknown>>>;
-
-/** 按模型 ID 正则匹配的目录条件思考形态。 */
-export interface ThinkingWireRule {
-  pattern: string;
-  wire?: ThinkingWire;
-}
-
 export interface ModelOption {
   id: string;
   name: string;
-  /**
-   * 该 SKU 的思考参数线格式。缺省 = 不发任何思考参数（已知不思考，或这家没有
-   * 已知的线格式 —— 两种都不该乱发）。缺 'off' 键 = 关闭态也不发，厂商没有关闭
-   * 值时由最低档承担。
-   *
-   * 逐 SKU 而不是逐 provider：同一家的形态可以不同（Kimi K3 收顶层
-   * reasoning_effort，K2.x 收 thinking:{type}），一个 provider 一种形态表达不了 ——
-   * 上一版就是靠 modelOverrides 打补丁绕过去的。
-   */
-  thinkingWire?: ThinkingWire;
 }
 
 export interface ChatParams {

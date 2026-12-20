@@ -162,3 +162,67 @@ describe('conversationStore', () => {
     expect(conv.type).toBe('roundtable');
   });
 });
+
+it('saves guest tasks for this roster and topic without transferring them to a replacement', () => {
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'munger', 'feynman']);
+  const origin = store.addMessage(id, 'user', 'Original question', undefined);
+  store.setPanelTasks(id, [
+    { id: 'socrates', task: '  Compare the actual\n alternatives. ' },
+    { id: 'munger', task: 'Name a recurring maintenance cost' },
+    { id: '__moderator__', task: 'Not a guest task' },
+  ]);
+  const before = store.getConversation(id)!;
+  expect(before.panelTasks).toEqual([
+    { id: 'socrates', task: 'Compare the actual  alternatives.' },
+    { id: 'munger', task: 'Name a recurring maintenance cost' },
+  ]);
+  expect(store.importConversations([{ ...before, id: 'bad-task', panelTasks: [{ id: 'kant', task: 'Not seated' }] }])).toBe(0);
+  expect(store.importConversations([{ ...before, id: 'restored-task' }])).toBe(1);
+  expect(store.getConversation('restored-task')!.panelTasks).toEqual(before.panelTasks);
+
+  store.replacePanelist(id, 'munger', 'kant');
+  expect(store.getConversation(id)!.panelTasks).toEqual(before.panelTasks!.slice(0, 1));
+  store.addMessage(id, 'user', 'New topic', undefined, 'Original question');
+  const focus = store.addMessage(id, 'character', 'New topic', '__focus__');
+  store.setFocusScope(id, focus, 'replace', 'New topic');
+  expect(store.getConversation(id)!.panelTasks).toBeUndefined();
+  store.setPanelTasks(id, [{ id: 'kant', task: 'Only applies to the new topic' }]);
+  const branch = store.branchConversation(id, origin);
+  expect(store.getConversation(branch)!.panelTasks).toBeUndefined();
+  const speech = store.addMessage(id, 'character', 'Answer', 'kant');
+  store.removeMessagesFrom(id, speech);
+  expect(store.getConversation(id)!.panelTasks).toEqual([{ id: 'kant', task: 'Only applies to the new topic' }]);
+  store.removeMessagesAfter(id, origin);
+  expect(store.getConversation(id)!.panelTasks).toBeUndefined();
+});
+
+it('maps cited speech IDs into the copied prefix without touching the original conversation', () => {
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'munger']);
+  store.addMessage(id, 'user', 'Original question', undefined);
+  const evidence = store.addMessage(id, 'character', 'Consider the short trial.', 'socrates');
+  const question = 'What would falsify the trial result?';
+  const bearing = 'It changes whether the original plan is viable.';
+  const host = store.addMessage(id, 'character', 'Test the trial.', '__moderator__', undefined, {
+    speakers: ['munger'], status: 'continue', question, grounding: { statementId: evidence, bearing },
+  });
+  const later = store.addMessage(id, 'character', 'Later message not copied.', 'munger');
+  // An imported or edited transcript can contain a stale reference. Do not
+  // copy it into a branch where the referenced statement does not exist.
+  store.setModeratorSelection(id, host, {
+    speakers: ['munger'], status: 'continue', question, grounding: { statementId: later, bearing },
+  });
+  const staleBranch = store.getConversation(store.branchConversation(id, host))!;
+  expect(staleBranch.messages[2].roundSelection).not.toHaveProperty('grounding');
+
+  store.setModeratorSelection(id, host, {
+    speakers: ['munger'], status: 'continue', question, grounding: { statementId: evidence, bearing },
+  });
+  const branch = store.getConversation(store.branchConversation(id, host))!;
+  expect(branch.messages).toHaveLength(3);
+  expect(branch.messages[1].id).not.toBe(evidence);
+  expect(branch.messages[1].content).toBe('Consider the short trial.');
+  expect(branch.messages[2].roundSelection?.grounding).toEqual({ statementId: branch.messages[1].id, bearing });
+  expect(store.getConversation(id)!.messages[2].roundSelection?.grounding?.statementId).toBe(evidence);
+});

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Input, Button, Typography, Space } from 'antd';
+import { Modal, Input, Button, Typography } from 'antd';
 import { StarFilled } from '@ant-design/icons';
 import { presetCharacters } from '../characters/presets';
-import { generateCharacter } from '../characters/generator';
+import { customCharacterId, generateCharacter } from '../characters/generator';
 import { Avatar } from './Avatar';
 import { useSettingsStore } from '../stores/settings';
 import type { Character } from '../types';
@@ -16,16 +16,21 @@ interface CharacterPickerProps {
   onSelect: (character: Character) => void;
   onClose: () => void;
   excludeIds?: string[];
+  replacingName?: string;
 }
 
-export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: CharacterPickerProps) {
+export function CharacterPicker({ onSelect, onClose, excludeIds = [], replacingName }: CharacterPickerProps) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const favoriteCharacters = useSettingsStore((s) => s.favoriteCharacters);
   const favorites = new Set(favoriteCharacters);
   const excluded = new Set(excludeIds);
-  const query = search.toLowerCase();
+  const query = search.trim().toLowerCase();
+  const alreadySeated = !!query && (excluded.has(customCharacterId(search)) || presetCharacters.some(c =>
+    excluded.has(c.id) && (c.id.toLowerCase() === query || t('characters.' + c.id + '.name').toLowerCase() === query)));
+  const label = replacingName
+    ? t('roundtable.replaceParticipant') + ': ' + replacingName : t('chat.addParticipant');
 
   const filtered = presetCharacters.filter((c) => {
     if (excluded.has(c.id)) return false;
@@ -47,13 +52,14 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
   });
 
   const handleSelect = (char: Character) => {
+    if (excluded.has(char.id)) return;
     onSelect(char);
     onClose();
   };
 
   const handleCustom = () => {
     const trimmed = search.trim();
-    if (!trimmed) return;
+    if (!trimmed || alreadySeated) return;
     const custom = generateCharacter(trimmed);
     if (!presetCharacters.find((c) => c.id === custom.id)) {
       presetCharacters.push(custom);
@@ -69,13 +75,15 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
   return (
     <Modal
       open
+      centered
       onCancel={onClose}
       footer={null}
-      title={<span className="display-serif lt-title" style={{ fontSize: 18 }}>{t('chat.addParticipant')}</span>}
+      title={<span className="display-serif lt-title" style={{ fontSize: 18 }}>{label}</span>}
       width={520}
+      classNames={{ container: 'lt-picker-content', body: 'lt-picker-body' }}
       styles={{ body: { padding: 0 } }}
     >
-      <Space orientation="vertical" style={{ width: '100%', padding: '0 24px 16px' }} size="middle">
+      <div className="lt-picker-controls">
         <Input
           autoFocus
           allowClear
@@ -87,7 +95,7 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
           aria-label={t('home.search')}
           placeholder={t('home.search')}
         />
-        <div role="group" aria-label={t('home.categoryLabel')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, width: '100%' }}>
+        <div className="lt-picker-filters" role="group" aria-label={t('home.categoryLabel')}>
           {CATEGORIES.map((c) => (
             <button
               key={c}
@@ -101,12 +109,16 @@ export function CharacterPicker({ onSelect, onClose, excludeIds = [] }: Characte
             </button>
           ))}
         </div>
-      </Space>
+      </div>
       <div className="lt-picker-list">
         {sorted.length === 0 ? (
           search ? (
             <div style={{ padding: 24, textAlign: 'center' }}>
-              <Button type="primary" className="lt-main-action" onClick={handleCustom}>{t('roundtable.addToRoundtable')} — {search}</Button>
+              {alreadySeated ? <Text type="secondary">{t('roundtable.alreadySeated')}</Text> : (
+                <Button type="primary" className="lt-main-action" onClick={handleCustom}>
+                  {t(replacingName ? 'roundtable.replaceParticipant' : 'roundtable.addToRoundtable')} — {search}
+                </Button>
+              )}
             </div>
           ) : (
             <div style={{ padding: 24, textAlign: 'center' }}>{t('home.noMatch')}</div>

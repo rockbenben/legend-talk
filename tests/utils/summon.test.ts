@@ -1,4 +1,6 @@
-import { parseSummonReply } from '../../src/utils/prompt';
+import { getAdapter } from "../../src/adapters/registry";
+import type { ChatParams } from "../../src/types";
+import { parseSummonReply, suggestCharacters } from '../../src/utils/prompt';
 
 /**
  * The panel is read out of the model's reply, which is NOT guaranteed to be a
@@ -79,4 +81,49 @@ describe('parseSummonReply', () => {
     const r = parseSummonReply('["socrates","Socrates","苏格拉底"]', CHARS);
     expect(r.ids).toEqual(['socrates']);
   });
+});
+
+const charter = {
+  goal: 'Find a sustainable revenue path for open-source work',
+  deliverable: 'One testable paid offer',
+  question: 'Who has a costly problem worth paying to solve?',
+  seats: [
+    { id: 'taleb', contribution: 'Set a limit on downside and time' },
+    { id: 'confucius', contribution: 'Test the limits of maintenance obligations' },
+    { id: 'socrates', contribution: 'Test if adoption actually implies willingness to pay' },
+  ],
+};
+
+it('validates the opening charter and keeps its ordered, distinct assignments', () => {
+  expect(parseSummonReply(JSON.stringify(charter), CHARS)).toMatchObject({
+    ids: ['taleb', 'confucius', 'socrates'], brief: charter,
+  });
+  expect(parseSummonReply(JSON.stringify({
+    ...charter, seats: [{ id: 'invented', contribution: 'Invalid' }, charter.seats[0]],
+  }), CHARS).brief).toBeUndefined();
+  expect(parseSummonReply('Mention ["Socrates"], final panel ["taleb","confucius"]', CHARS).ids).toEqual(['taleb', 'confucius']);
+});
+
+it('uses the supplied catalogue evidence and prepares the charter in a single request', async () => {
+  const adapter = getAdapter('deepseek')!;
+  const requests: ChatParams[] = [];
+  const result = await suggestCharacters('I have many open-source projects and no revenue.', {
+    adapter: { ...adapter, chat: async function* (params) {
+      requests.push(params);
+      yield JSON.stringify(charter);
+    } },
+    apiKey: 'offline-test',
+    model: 'fake',
+    corsProxy: '',
+    lang: 'en',
+    thinkingLevel: 'auto',
+  }, [
+    { ...CHARS[0], domain: 'philosophy', lens: 'Test a premise with a counterexample' },
+    { ...CHARS[1], domain: 'philosophy', lens: 'What obligations can I fulfill?' },
+    { ...CHARS[3], domain: 'finance', lens: 'Where is the downside concentrated?' },
+  ], undefined, true);
+  expect(result.brief).toEqual(charter);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].messages[0].content).toContain('same session you will later moderate');
+  expect(requests[0].messages[1].content).toContain('taleb | finance | Nassim Taleb | Where is the downside concentrated?');
 });

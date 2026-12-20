@@ -66,8 +66,6 @@ export function prepareSettingsImport(config: Fields, keys: Fields, current: Set
   next.thinkingByProvider = { ...next.thinkingByProvider, ...providerMap(config.thinkingByProvider, isThinking), [next.defaultProvider]: next.thinkingLevel };
   if (isString(config.language)) next.language = config.language;
   if (config.theme === 'light' || config.theme === 'dark') next.theme = config.theme;
-  if (typeof config.roundtableRounds === 'number' && Number.isInteger(config.roundtableRounds) &&
-      config.roundtableRounds >= 1 && config.roundtableRounds <= 10) next.roundtableRounds = config.roundtableRounds;
 
   const incomingKeys = providerMap(keys, (v): v is string => isString(v) && !!v.trim());
   const baseUrls = providerMap(config.baseUrlByProvider, (_): _ is unknown => true);
@@ -136,10 +134,10 @@ export async function decodeSettingsSync(value: unknown, password: string) {
 
 export async function encodeSettingsSync(settings: SettingsState, password: string) {
   const { defaultProvider, defaultModel, language, theme, thinkingLevel, modelByProvider, thinkingByProvider,
-    roundtableRounds, corsEnabled, customCharacters, apiKeys, corsProxy, customBaseUrl, baseUrlByProvider,
+    corsEnabled, customCharacters, apiKeys, corsProxy, customBaseUrl, baseUrlByProvider,
     shareCardEndpoint } = settings;
   const config = { defaultProvider, defaultModel, language, theme, thinkingLevel, modelByProvider,
-    thinkingByProvider, roundtableRounds, customCharacters };
+    thinkingByProvider, customCharacters };
   const publicOverrides = Object.fromEntries(Object.entries(baseUrlByProvider).filter(([id, url]) => {
     const adapter = getAdapter(id);
     return url === '' || url === adapter?.baseUrl || adapter?.endpoints?.some(e => e.url === url);

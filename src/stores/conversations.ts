@@ -2,26 +2,36 @@ import { create } from 'zustand';
 import { persist, createJSONStorage, type PersistStorage } from 'zustand/middleware';
 import { persistStorage } from '../utils/persistStorage';
 import { nanoid } from 'nanoid';
-import type { Conversation, Message } from '../types';
+import { historyPrefix, prepareFocusChange } from '../utils/roundtableHistory';
+import type { Conversation, Message, PanelTask, RoundSelection, RoundtableBrief, RoundtableFocusMode } from '../types';
+import { focusDraft, isRoundSelection, isRoundtableBrief, MAX_PANEL_TASK_LENGTH, MAX_ROUNDTABLE_PARTICIPANTS, panelTasksForRoster } from '../utils/roundtable';
 
 interface ConversationState {
   conversations: Conversation[];
-  createConversation: (type: 'single' | 'roundtable', characters: string[], title?: string, templateId?: string) => string;
+  createConversation: (type: 'single' | 'roundtable', characters: string[], title?: string, templateId?: string, roundtableMode?: Conversation['roundtableMode']) => string;
   addMessage: (
     conversationId: string,
     role: 'user' | 'character',
     content: string,
     characterId: string | undefined,
     focusSnapshot?: string,
+    roundSelection?: RoundSelection,
   ) => string;
+  setModeratorSelection: (conversationId: string, messageId: string, selection: RoundSelection) => void;
+  setFocusScope: (conversationId: string, cardId: string, mode: RoundtableFocusMode, root: string) => void;
+  reopenIntervention: (conversationId: string, messageId: string) => void;
+  resumeRoundSpeech: (conversationId: string, messageId: string, selection: RoundSelection) => void;
+  completeRoundSpeech: (conversationId: string, messageId: string) => void;
   updateMessageContent: (conversationId: string, messageId: string, content: string, deferPersistence?: boolean) => void;
   deleteConversation: (id: string) => void;
   getConversation: (id: string) => Conversation | undefined;
   renameConversation: (id: string, title: string) => void;
-  updateCharacters: (id: string, characters: string[]) => void;
+  updateCharacters: (id: string, characters: string[], brief?: RoundtableBrief) => void;
+  setPanelTasks: (id: string, tasks: PanelTask[]) => void;
+  replacePanelist: (id: string, from: string, to: string) => void;
   removeMessagesFrom: (conversationId: string, messageId: string) => void;
   removeMessagesAfter: (conversationId: string, messageId: string) => void;
-  removeMessagesByCharacterId: (conversationId: string, characterId: string) => void;
+  stageChairFocus: (conversationId: string, content: string) => void;
   branchConversation: (conversationId: string, fromMessageId: string) => string;
   importConversations: (conversations: unknown[]) => number;
 }
@@ -73,7 +83,13 @@ function isMessage(value: unknown): value is Message {
     (value.role === 'user' || value.role === 'character') &&
     typeof value.content === 'string' && Number.isFinite(value.timestamp) &&
     (value.characterId === undefined || typeof value.characterId === 'string') &&
-    (value.focusSnapshot === undefined || typeof value.focusSnapshot === 'string');
+    (value.focusSnapshot === undefined || typeof value.focusSnapshot === 'string') &&
+    (value.focusMode === undefined || value.focusMode === 'refine' || value.focusMode === 'replace') &&
+    (value.focusRoot === undefined || typeof value.focusRoot === 'string') &&
+    (value.focusDirective === undefined || (value.role === 'user' && typeof value.focusDirective === 'string')) &&
+    (value.roundSelection === undefined || (value.role === 'character' && isRoundSelection(value.roundSelection))) &&
+    (value.moderatorPending === undefined || (value.characterId === '__moderator__' && value.moderatorPending === true)) &&
+    (value.roundSpeechComplete === undefined || (value.role === 'character' && value.roundSpeechComplete === true));
 }
 
 function isConversation(value: unknown): value is Conversation {
@@ -85,7 +101,33 @@ function isConversation(value: unknown): value is Conversation {
     Number.isFinite(value.createdAt) && Number.isFinite(value.updatedAt) &&
     (value.title === undefined || typeof value.title === 'string') &&
     (value.defaultTitle === undefined || typeof value.defaultTitle === 'string') &&
-    (value.templateId === undefined || typeof value.templateId === 'string');
+    (value.templateId === undefined || typeof value.templateId === 'string') &&
+    (value.roundtableMode === undefined || value.roundtableMode === 'adaptive') &&
+    (value.roundtableBrief === undefined || isRoundtableBrief(value.roundtableBrief)) &&
+    (value.panelTasks === undefined || (Array.isArray(value.panelTasks) &&
+      value.panelTasks.length <= MAX_ROUNDTABLE_PARTICIPANTS &&
+      value.panelTasks.every(entry => isRecord(entry) && typeof entry.id === 'string' &&
+        (value.characters as string[]).includes(entry.id) && !entry.id.startsWith('__') &&
+        typeof entry.task === 'string' && !!entry.task.trim() && entry.task.length <= MAX_PANEL_TASK_LENGTH &&
+        !/[\u0000-\u001f]/.test(entry.task)) &&
+      new Set(value.panelTasks.map(entry => entry.id)).size === value.panelTasks.length)) &&
+    (value.pendingPanelists === undefined || (Array.isArray(value.pendingPanelists)
+      && value.pendingPanelists.length <= MAX_ROUNDTABLE_PARTICIPANTS
+      && value.pendingPanelists.every(id => typeof id === 'string' && (value.characters as string[]).includes(id))));
+}
+
+// Tasks belong to the current agenda. Earlier agendas have no saved task history.
+function panelTasksAtPrefix(conv: Conversation, end: number) {
+  if (!conv.panelTasks?.length) return undefined;
+  return conv.messages.slice(end).some(m => m.role === 'user' && m.focusMode === 'replace')
+    ? undefined : conv.panelTasks;
+}
+
+function truncateConversation(conv: Conversation, end: number): Conversation {
+  return {
+    ...conv, messages: historyPrefix(conv.messages, end),
+    panelTasks: panelTasksAtPrefix(conv, end), updatedAt: Date.now(),
+  };
 }
 
 export const useConversationStore = create<ConversationState>()(
@@ -93,7 +135,7 @@ export const useConversationStore = create<ConversationState>()(
     (set, get) => ({
       conversations: [],
 
-      createConversation: (type, characters, title?, templateId?) => {
+      createConversation: (type, characters, title?, templateId?, roundtableMode?) => {
         const id = nanoid();
         const now = Date.now();
         const conv: Conversation = {
@@ -105,12 +147,13 @@ export const useConversationStore = create<ConversationState>()(
           updatedAt: now,
           ...(title && { title, defaultTitle: title }),
           ...(templateId && { templateId }),
+          ...(roundtableMode && { roundtableMode }),
         };
         set((s) => ({ conversations: [conv, ...s.conversations] }));
         return id;
       },
 
-      addMessage: (conversationId, role, content, characterId, focusSnapshot) => {
+      addMessage: (conversationId, role, content, characterId, focusSnapshot, roundSelection) => {
         const msgId = nanoid();
         const message: Message = {
           id: msgId,
@@ -119,6 +162,8 @@ export const useConversationStore = create<ConversationState>()(
           timestamp: Date.now(),
           ...(characterId && { characterId }),
           ...(focusSnapshot !== undefined && { focusSnapshot }),
+          ...(roundSelection && { roundSelection }),
+          ...(characterId === '__moderator__' && !content && !roundSelection && { moderatorPending: true }),
         };
         set((s) => ({
           conversations: s.conversations.map((c) => {
@@ -150,7 +195,12 @@ export const useConversationStore = create<ConversationState>()(
               c.id === conversationId
                 ? {
                     ...c,
-                    messages: c.messages.map((m) => (m.id === messageId ? { ...m, content } : m)),
+                    messages: c.messages.map((m) => (m.id === messageId ? {
+                      ...m, content,
+                      // A chair edit replaces the moderator's question, not the recorded seats.
+                      ...(m.characterId === '__moderator__' && m.roundSelection && !deferPersistence
+                        ? { roundSelection: { speakers: m.roundSelection.speakers, question: '' } } : {}),
+                    } : m)),
                     updatedAt: Date.now(),
                   }
                 : c,
@@ -159,6 +209,74 @@ export const useConversationStore = create<ConversationState>()(
         } finally {
           deferWrite = wasDeferred;
         }
+      },
+
+      setModeratorSelection: (conversationId, messageId, selection) => {
+        const conv = get().getConversation(conversationId);
+        if (!conv?.messages.some(m => m.id === messageId && m.characterId === '__moderator__' && m.content.trim())) return;
+        set(s => ({ conversations: s.conversations.map(c => c.id !== conversationId ? c : {
+          ...c,
+          messages: c.messages.map(m => m.id === messageId ? { ...m, moderatorPending: undefined, roundSelection: selection } : m),
+        }) }));
+      },
+
+      reopenIntervention: (conversationId, messageId) => {
+        const conv = get().getConversation(conversationId);
+        if (!conv) return;
+        const index = conv.messages.findIndex(m => m.id === messageId);
+        const msg = conv.messages[index];
+        if (msg?.role !== 'user' || msg.focusSnapshot === undefined) return;
+
+        // Rewind before the decision so a replacement also drops its guest tasks.
+        // Keep the chair's original message and snapshot, with no confirmed scope.
+        const prior = truncateConversation(conv, index);
+        const draft = { ...msg };
+        delete draft.focusMode;
+        delete draft.focusRoot;
+        delete draft.focusDirective;
+        const card: Message = {
+          id: nanoid(), role: 'character', characterId: '__focus__',
+          content: focusDraft(msg.focusSnapshot, msg.content), timestamp: prior.updatedAt,
+        };
+        const messages = [...prior.messages.filter(m => m.characterId !== '__focus__'), draft, card];
+        set(s => ({ conversations: s.conversations.map(c => c.id === conversationId ? { ...prior, messages } : c) }));
+      },
+
+      setFocusScope: (conversationId, cardId, mode, root) => {
+        const conv = get().getConversation(conversationId);
+        const index = conv?.messages.findIndex(msg => msg.id === cardId && msg.characterId === '__focus__') ?? -1;
+        if (!conv || index < 0) return;
+        // Keep the reset boundary on the chair message even after a later
+        // intervention replaces the currently visible focus card.
+        const directive = conv.messages.slice(0, index).reverse().find(msg => msg.role === 'user');
+        set(s => ({ conversations: s.conversations.map(c => c.id !== conversationId ? c : {
+          ...c, ...(mode === 'replace' && { panelTasks: undefined }),
+          messages: c.messages.map(m => m.id === cardId || m.id === directive?.id
+            ? { ...m, focusMode: mode, focusRoot: root,
+                ...(m.id === directive?.id && { focusDirective: conv.messages[index].content.trim() }),
+              } : m),
+        }) }));
+      },
+
+      resumeRoundSpeech: (conversationId, messageId, selection) => {
+        set(s => ({ conversations: s.conversations.map(c => c.id !== conversationId ? c : {
+          ...c,
+          messages: c.messages.map(m => {
+            if (m.id !== messageId || m.roundSpeechComplete || !m.characterId) return m;
+            if (m.characterId === '__moderator__') return { ...m, moderatorPending: true };
+            return selection.speakers.includes(m.characterId) ? { ...m, roundSelection: selection } : m;
+          }),
+        }) }));
+      },
+
+      completeRoundSpeech: (conversationId, messageId) => {
+        const speech = get().getConversation(conversationId)?.messages.find(m => m.id === messageId);
+        if (!speech?.roundSelection || !speech.content.trim()) return;
+        set(s => ({ conversations: s.conversations.map(c => c.id !== conversationId ? c : {
+          ...c,
+          messages: c.messages.map(m => m.id === messageId ? { ...m, roundSpeechComplete: true } : m),
+          pendingPanelists: c.pendingPanelists?.filter(id => id !== speech.characterId),
+        }) }));
       },
 
       deleteConversation: (id) => {
@@ -185,7 +303,7 @@ export const useConversationStore = create<ConversationState>()(
             if (c.id !== conversationId) return c;
             const idx = c.messages.findIndex((m) => m.id === messageId);
             if (idx === -1) return c;
-            return { ...c, messages: c.messages.slice(0, idx), updatedAt: Date.now() };
+            return truncateConversation(c, idx);
           }),
         }));
       },
@@ -196,35 +314,70 @@ export const useConversationStore = create<ConversationState>()(
             if (c.id !== conversationId) return c;
             const idx = c.messages.findIndex((m) => m.id === messageId);
             if (idx === -1) return c;
-            return { ...c, messages: c.messages.slice(0, idx + 1), updatedAt: Date.now() };
+            return truncateConversation(c, idx + 1);
           }),
         }));
       },
 
-      removeMessagesByCharacterId: (conversationId, characterId) => {
+      stageChairFocus: (conversationId, content) => {
+        // Archive the old scope and create both new messages in one persisted update.
         set((s) => ({
           conversations: s.conversations.map((c) => {
             if (c.id !== conversationId) return c;
-            const filtered = c.messages.filter((m) => m.characterId !== characterId);
-            if (filtered.length === c.messages.length) return c;
-            return { ...c, messages: filtered, updatedAt: Date.now() };
+            const { history, snapshot } = prepareFocusChange(c.messages);
+            const timestamp = Date.now();
+            const messages: Message[] = [
+              ...history,
+              { id: nanoid(), role: 'user', content, focusSnapshot: snapshot, timestamp },
+              { id: nanoid(), role: 'character', characterId: '__focus__', content: focusDraft(snapshot, content), timestamp },
+            ];
+            return { ...c, messages, updatedAt: timestamp };
           }),
         }));
       },
 
-      updateCharacters: (id, characters) => {
+      setPanelTasks: (id, tasks) => {
+        const current = get().getConversation(id);
+        if (!current || current.characters.length < 2) return;
+        const panelTasks = panelTasksForRoster(tasks, current.characters);
+        set(s => ({ conversations: s.conversations.map(c => c.id !== id ? c : {
+          ...c, panelTasks: panelTasks.length ? panelTasks : undefined, updatedAt: Date.now(),
+        }) }));
+      },
+
+      updateCharacters: (id, ids, brief) => {
+        const characters = [...new Set(ids)].slice(0, MAX_ROUNDTABLE_PARTICIPANTS);
         set((s) => ({
           conversations: s.conversations.map((c) =>
             c.id === id
               ? {
                   ...c,
                   characters,
+                  panelTasks: characters.length > 1 ? c.panelTasks?.filter(task => characters.includes(task.id)) : undefined,
+                  pendingPanelists: c.characters.length > 1 && c.messages.some(m => m.role === 'user')
+                    ? [...new Set([...(c.pendingPanelists ?? []).filter(id => characters.includes(id)),
+                        ...characters.filter(id => !c.characters.includes(id))])]
+                    : c.pendingPanelists?.filter(id => characters.includes(id)),
+                  ...(brief && { roundtableBrief: brief }),
                   type: characters.length > 1 ? 'roundtable' : 'single',
                   updatedAt: Date.now(),
                 }
               : c,
           ),
         }));
+      },
+
+      replacePanelist: (id, from, to) => {
+        const current = get().getConversation(id);
+        if (!current || current.characters.length < 2 || !current.characters.includes(from)
+            || !to || to.startsWith('__') || current.characters.includes(to)) return;
+        set(s => ({ conversations: s.conversations.map(c => c.id !== id ? c : {
+          ...c,
+          characters: c.characters.map(seat => seat === from ? to : seat),
+          panelTasks: c.panelTasks?.filter(task => task.id !== from),
+          pendingPanelists: [...new Set([...(c.pendingPanelists ?? []).filter(seat => seat !== from), to])],
+          updatedAt: Date.now(),
+        }) }));
       },
 
       branchConversation: (conversationId, fromMessageId) => {
@@ -234,15 +387,28 @@ export const useConversationStore = create<ConversationState>()(
         if (msgIdx === -1) return '';
         const newId = nanoid();
         const now = Date.now();
-        const branchedMessages = source.messages.slice(0, msgIdx + 1).map((m) => ({
-          ...m,
-          id: nanoid(),
-          timestamp: m.timestamp,
-        }));
+        const prefix = historyPrefix(source.messages, msgIdx + 1, 'branch');
+        const branchedIds = new Map(prefix.map(m => [m.id, nanoid()]));
+        const branchedMessages = prefix.map(m => {
+          const copy = { ...m, id: branchedIds.get(m.id)! };
+          if (!m.roundSelection?.grounding) return copy;
+          // The new conversation owns its copies of the earlier statements.
+          // A reference is retained only if its source was copied, too.
+          const { grounding, ...selection } = m.roundSelection;
+          const statementId = branchedIds.get(grounding.statementId);
+          return {
+            ...copy,
+            roundSelection: { ...selection, ...(statementId && { grounding: { ...grounding, statementId } }) },
+          };
+        });
         const conv: Conversation = {
           id: newId,
           type: source.type,
           characters: [...source.characters],
+          ...(source.roundtableMode && { roundtableMode: source.roundtableMode }),
+          ...(source.roundtableBrief && { roundtableBrief: source.roundtableBrief }),
+          panelTasks: panelTasksAtPrefix(source, msgIdx + 1)?.map(task => ({ ...task })),
+          ...(source.pendingPanelists && { pendingPanelists: [...source.pendingPanelists] }),
           messages: branchedMessages,
           title: (source.title || '') + ' (branch)',
           createdAt: now,

@@ -4,7 +4,13 @@ import { presetCharacters } from '../characters/presets';
 import { buildSystemPrompt, resolveProvider, streamResponse, ROUNDTABLE_SUFFIX, MODERATOR_SYSTEM_PROMPT } from '../utils/prompt';
 import i18n from '../i18n';
 import { beginConversationTask, endConversationTask, hasConversationTask, stopConversationTask } from '../utils/conversationTasks';
-import type { Message } from '../types';
+import { discussionTailIndex, MAX_ROUNDTABLE_ROUNDS, hideModeratorPlan, moderatorRoutingSuffix, isRoundSelection, selectionForRound } from '../utils/roundtable';
+import {
+  automaticRoster, currentFocus, decideAgenda, discussionTailId, focusText, isFocus, moderatorEvidence,
+  planContinuation, planReplay, planRound, planSynthesis, promptHistory, reconcileRetry, roundState,
+  roundtableBrief, type RoundPlan,
+} from '../utils/roundtableState';
+import type { Conversation, Message, RoundSelection, RoundtableFocusMode } from '../types';
 
 const MODERATOR_ID = '__moderator__';
 const FOCUS_ID = '__focus__';
@@ -34,191 +40,246 @@ function getCharName(charId: string): string {
 interface ConvState {
   speaker: string | null;
   round: number | null;
-  totalRounds: number;
-  error: string | null;
+  failure: { job: RoundJob; error: string } | null;
+  roundParticipants: string[];
 }
 
-const defaultState: ConvState = { speaker: null, round: null, totalRounds: 0, error: null };
+const defaultState: ConvState = { speaker: null, round: null, failure: null, roundParticipants: [] };
 
-function lastIndex(messages: Message[], matches: (message: Message) => boolean) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (matches(messages[i])) return i;
-  }
-  return -1;
-}
-
-interface RoundJob {
-  turns: string[][];
-  firstRound: number;
+interface RoundJob extends RoundPlan {
   topic?: string;
   anchorId?: string;
-  messageId?: string;
 }
 
-const failures = new Map<string, RoundJob>();
 const useRoundtableState = create<Record<string, ConvState>>(() => ({}));
 
 function updateConv(id: string, update: Partial<ConvState>) {
   useRoundtableState.setState(state => ({ [id]: { ...(state[id] ?? defaultState), ...update } }));
 }
 
-function planTurns(chars: string[], count: number, first?: string[]) {
-  return Array.from({ length: count }, (_, index) => {
-    const speakers = index === 0 && first ? [...first] : [...chars];
-    if (!(index === 0 && first) && speakers.length > 2) fisherYatesShuffle(speakers);
-    if (chars.length > 1) speakers.push(MODERATOR_ID);
-    return speakers;
-  });
+function openingOrder(roster: string[]) {
+  const speakers = [...roster];
+  if (speakers.length > 2) {
+    for (let i = speakers.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [speakers[i], speakers[j]] = [speakers[j], speakers[i]];
+    }
+  }
+  return speakers;
+}
+
+function exchangeQuestion() {
+  return i18n.t('roundtable.openingExchangeQuestion');
 }
 
 async function runJob(id: string, job: RoundJob) {
   if (hasConversationTask(id)) return;
   const store = useConversationStore.getState();
   const conversation = store.getConversation(id);
-  if (!conversation || conversation.messages.slice(-1)[0]?.id !== job.anchorId) return;
+  if (!conversation || discussionTailId(conversation) !== job.anchorId) return;
   const provider = resolveProvider();
   if (!provider) {
-    failures.set(id, job);
-    updateConv(id, { error: i18n.t('chat.noApiKey') });
+    updateConv(id, { failure: { job, error: i18n.t('chat.noApiKey') } });
     return;
   }
   const controller = beginConversationTask(id);
   if (!controller) return;
-  failures.delete(id);
-  updateConv(id, { error: null, totalRounds: job.firstRound + job.turns.length - 1 });
+  updateConv(id, { failure: null });
   let current = job;
   try {
-    for (const speakers of job.turns) {
-      updateConv(id, { round: current.firstRound, speaker: null });
-      for (const speaker of speakers) {
-        if (controller.signal.aborted || !store.getConversation(id)) return;
+    while (current.budget > 0) {
+      const { queue: speakers, selection } = current;
+      updateConv(id, { round: current.firstRound, speaker: null, roundParticipants: selection.speakers });
+      let pause = false;
+      for (const [index, speaker] of speakers.entries()) {
+        const live = store.getConversation(id);
+        if (controller.signal.aborted || !live) return;
+        const isModerator = speaker === MODERATOR_ID;
         const character = presetCharacters.find(c => c.id === speaker);
-        if (speaker === MODERATOR_ID || character) {
+        if (isModerator || (character && live.characters.includes(speaker))) {
           updateConv(id, { speaker });
-          const messages = speaker === MODERATOR_ID
-            ? buildModeratorMessages(id, provider.lang, job.topic, current.messageId)
-            : buildRoundtableMessages(character!, id, provider.lang, job.topic, current.messageId);
-          const messageId = current.messageId ?? store.addMessage(id, 'character', '', speaker);
+          const roster = isModerator && live.characters.length > 1 ? live.characters.filter(id => presetCharacters.some(c => c.id === id)) : undefined;
+          const finalRound = current.budget === 1;
+          const scopedRouting = current.firstRound > 1 || selection.speakers.length < live.characters.length;
+          const evidence = roster ? moderatorEvidence(live, current.messageId) : undefined;
+          const messages = isModerator
+            ? buildModeratorMessages(id, provider.lang, job.topic, current.messageId, roster, finalRound, automaticRoster(live), selection, evidence)
+            : buildRoundtableMessages(character!, id, provider.lang, job.topic, current.messageId, selection, scopedRouting);
+          const messageId = current.messageId
+            ?? store.addMessage(id, 'character', '', speaker, undefined, isModerator ? undefined : selection);
+          // A resumed request can stop or fail before the first token.
+          if (current.messageId) store.resumeRoundSpeech(id, messageId, selection);
           current = { ...current, messageId, anchorId: messageId };
-          await streamResponse(id, speaker, messages, provider, controller.signal, messageId);
+          const delivered = await streamResponse(id, speaker, messages, provider, controller.signal, messageId, roster ? {
+            visibleContent: hideModeratorPlan,
+            complete(raw) {
+              const latest = store.getConversation(id);
+              if (!latest || latest.characters.length < 2) return;
+              const eligible = latest.characters.filter(charId => presetCharacters.some(c => c.id === charId));
+              const { next, pause: shouldPause } = decideAgenda(latest, eligible, raw, evidence ?? [], selection, job.topic, exchangeQuestion());
+              pause = shouldPause;
+              if (isRoundSelection(next)) store.setModeratorSelection(id, messageId, next);
+            },
+          } : undefined);
+          if (controller.signal.aborted || !delivered) return;
+          if (!isModerator) store.completeRoundSpeech(id, messageId);
+          if (pause) return;
         }
-        current = { ...current, turns: [current.turns[0].slice(1), ...current.turns.slice(1)], messageId: undefined };
+        current = { ...current, queue: speakers.slice(index + 1), messageId: undefined };
       }
-      current = { ...current, turns: current.turns.slice(1), firstRound: current.firstRound + 1 };
+      const latest = store.getConversation(id);
+      if (current.budget === 1 || !latest || controller.signal.aborted) return;
+      const { checkpoint, session } = roundState(latest);
+      if (latest.characters.length > 1 && checkpoint?.status !== 'continue') return;
+      const next = selectionForRound(latest.characters, session, latest.pendingPanelists);
+      current = { ...current, ...planRound(latest, next, current.budget - 1, current.firstRound + 1) };
     }
   } catch (err) {
     if (!controller.signal.aborted && store.getConversation(id)) {
-      failures.set(id, current);
-      updateConv(id, { error: err instanceof Error ? err.message : i18n.t('common.error', { message: '' }) });
+      const error = err instanceof Error ? err.message : i18n.t('common.error', { message: '' });
+      updateConv(id, { failure: { job: current, error } });
     }
   } finally {
     endConversationTask(id, controller);
-    updateConv(id, { speaker: null, round: null });
+    updateConv(id, { speaker: null, round: null, roundParticipants: [] });
   }
 }
 
 export function useRoundtable(activeConversationId: string) {
-  function start(conversationId: string, turns: string[][], firstRound = 1) {
-    const conv = useConversationStore.getState().getConversation(conversationId);
-    if (!conv) return;
-    return runJob(conversationId, {
-      turns, firstRound,
-      topic: conv.messages[lastIndex(conv.messages, m => m.characterId === FOCUS_ID)]?.content.trim() || undefined,
-      anchorId: conv.messages.slice(-1)[0]?.id,
-    });
+  function start(conv: Conversation, plan?: RoundPlan) {
+    if (!plan) return;
+    const focus = currentFocus(conv);
+    return runJob(conv.id, { ...plan, topic: focus && focusText(focus), anchorId: discussionTailId(conv) });
   }
 
-  async function sendMessage(conversationId: string, content: string, rounds: number = 3) {
+  function retryFailed() {
+    const conv = useConversationStore.getState().getConversation(activeConversationId);
+    if (!conv || !failed || discussionTailId(conv) !== failed.anchorId) return;
+    return runJob(conv.id, { ...failed, ...reconcileRetry(conv, failed) });
+  }
+
+  function stageChairFocus(id: string, content: string) {
+    useConversationStore.getState().stageChairFocus(id, content);
+    updateConv(id, { failure: null });
+  }
+
+  async function sendMessage(conversationId: string, content: string, rounds = MAX_ROUNDTABLE_ROUNDS, resume = false) {
     const store = useConversationStore.getState();
     const conversation = store.getConversation(conversationId);
     if (!conversation || hasConversationTask(conversationId)) return;
 
     if (conversation.characters.length > 1 && conversation.messages.some(m => m.role === 'user')) {
-      const focus = conversation.messages[lastIndex(conversation.messages, m => m.characterId === FOCUS_ID && !!m.content.trim())];
-      const snapshot = focus?.content.trim() || conversation.messages
-        .filter(m => m.role === 'user' && m.content.trim()).map(m => m.content.trim()).join('\n\n');
-      store.addMessage(conversationId, 'user', content, undefined, snapshot);
-      store.removeMessagesByCharacterId(conversationId, FOCUS_ID);
-      store.addMessage(conversationId, 'character', snapshot ? `${snapshot}\n\n${content}` : content, FOCUS_ID);
-      failures.delete(conversationId);
-      updateConv(conversationId, { error: null });
+      stageChairFocus(conversationId, content);
+      if (resume) await startFromFocus(conversationId, rounds, 'refine');
       return;
     }
     store.addMessage(conversationId, 'user', content, undefined);
-    await start(conversationId, planTurns(conversation.characters, rounds));
+    const latest = store.getConversation(conversationId)!;
+    const opening: RoundSelection = {
+      ...(latest.characters.length > 1 && { phase: 'opening' }),
+      speakers: openingOrder(latest.characters), question: roundtableBrief(latest)?.question ?? '',
+    };
+    await start(latest, planRound(latest, opening, rounds));
   }
 
-  /**
-   * Retry a chair intervention message, preserving the focus snapshot captured when
-   * the message was originally sent. Removes messages AFTER the intervention (keeps
-   * the user message itself), then rebuilds the focus card as `snapshot + content`.
-   * The chair clicks Start to run rounds on the rebuilt focus.
-   */
   function retryFromIntervention(conversationId: string, messageId: string) {
+    if (hasConversationTask(conversationId)) return;
+    useConversationStore.getState().reopenIntervention(conversationId, messageId);
+    updateConv(conversationId, { failure: null });
+  }
+
+  function startFromFocus(id: string, rounds = MAX_ROUNDTABLE_ROUNDS, mode: RoundtableFocusMode = 'replace', target?: string) {
     const store = useConversationStore.getState();
-    const conv = store.getConversation(conversationId);
-    if (!conv) return;
-    const msg = conv.messages.find((m) => m.id === messageId);
-    if (!msg || msg.role !== 'user' || msg.focusSnapshot === undefined) return;
-
-    store.removeMessagesAfter(conversationId, messageId);
-    const focusText = msg.focusSnapshot
-      ? `${msg.focusSnapshot}\n\n${msg.content}`
-      : msg.content;
-    store.removeMessagesByCharacterId(conversationId, FOCUS_ID);
-    store.addMessage(conversationId, 'character', focusText, FOCUS_ID);
+    const conv = store.getConversation(id);
+    if (!conv || hasConversationTask(id) || (target && !conv.characters.includes(target))) return;
+    const focusIndex = discussionTailIndex(conv.messages);
+    const focus = conv.messages[focusIndex];
+    if (focus?.characterId !== FOCUS_ID || !focus.content.trim()) return;
+    const prior = conv.messages.slice(0, focusIndex - 1);
+    const root = mode === 'replace' ? focus.content.trim()
+      : [...prior].reverse().find(m => m.role === 'user' && m.focusMode === 'replace')?.focusRoot
+        || prior.find(m => m.role === 'user')?.content.trim()
+        || focus.content.trim();
+    const lastModerator = [...prior].reverse().find(m => m.characterId === MODERATOR_ID);
+    const requestedFact = lastModerator?.roundSelection?.status === 'chair'
+      ? lastModerator.roundSelection.question : undefined;
+    const speakers = target ? [target] : mode === 'refine'
+      ? selectionForRound(conv.characters, prior, conv.pendingPanelists).speakers : openingOrder(conv.characters);
+    const directive = focus.content.trim().replace(/[\u0000-\u001f]+/g, ' ').slice(0, 360);
+    const scopedQuestion = target ? directive : requestedFact || directive;
+    const selection: RoundSelection = {
+      speakers, question: mode === 'refine' ? scopedQuestion : '',
+      ...(target && { singleRound: true }),
+      ...(mode === 'replace' && { phase: 'opening' }),
+    };
+    store.setFocusScope(id, focus.id, mode, root);
+    return start(store.getConversation(id)!, planRound(conv, selection, rounds));
   }
 
-  function startFromFocus(id: string, rounds: number) {
-    const conv = useConversationStore.getState().getConversation(id);
-    if (!conv || !conv.messages[lastIndex(conv.messages, m => m.characterId === FOCUS_ID)]?.content.trim()) return;
-    return start(id, planTurns(conv.characters, rounds));
-  }
-
-  function continueFrom(id: string, speaker: string, rounds: number) {
+  function continueFrom(id: string, speaker: string, rounds = MAX_ROUNDTABLE_ROUNDS, retried?: RoundSelection) {
     const conv = useConversationStore.getState().getConversation(id);
     if (!conv?.characters.length) return;
-    const { messages, characters } = conv;
-    const sessionStart = lastIndex(messages, m => m.role === 'user' || m.characterId === FOCUS_ID);
-    const session = messages.slice(sessionStart + 1);
-    const completedRounds = session.filter(m => m.characterId === MODERATOR_ID && m.content.trim()).length;
-    const currentRound = session.slice(lastIndex(session, m => m.characterId === MODERATOR_ID && !!m.content.trim()) + 1);
-    const spoken = new Set(currentRound.filter(m => m.content.trim()).map(m => m.characterId));
-    const remaining = [
-      ...(characters.includes(speaker) ? [speaker] : []),
-      ...characters.filter(id => id !== speaker && !spoken.has(id)),
-    ];
-    return start(id, planTurns(characters, Math.max(1, rounds - completedRounds), remaining), completedRounds + 1);
+    return start(conv, planReplay(conv, speaker, rounds, retried));
   }
 
   function addRounds(id: string, count: number) {
     const conv = useConversationStore.getState().getConversation(id);
-    if (conv) return start(id, planTurns(conv.characters, count));
+    if (conv) return start(conv, planContinuation(conv, count, exchangeQuestion()));
+  }
+
+  async function callOn(id: string, speaker: string, question = '') {
+    const conv = useConversationStore.getState().getConversation(id);
+    if (!conv || conv.characters.length < 2 || !conv.characters.includes(speaker) || hasConversationTask(id)) return;
+    const directive = question.trim();
+    const { checkpoint, canCallOn, completed } = roundState(conv);
+    if (!canCallOn) return;
+    if (directive) {
+      stageChairFocus(id, directive);
+      await startFromFocus(id, 1, 'refine', speaker);
+    } else if (checkpoint?.question && checkpoint.status !== 'chair' && checkpoint.status !== 'done') {
+      const selection: RoundSelection = { speakers: [speaker], question: checkpoint.question, singleRound: true,
+        ...(checkpoint.grounding && { grounding: checkpoint.grounding }) };
+      await start(conv, planRound(conv, selection, 1, completed + 1));
+    }
   }
 
   function retryModerator(id: string) {
-    return start(id, [[MODERATOR_ID]]);
+    const conv = useConversationStore.getState().getConversation(id);
+    if (!conv) return;
+    return start(conv, planSynthesis(conv));
   }
 
   const state = useRoundtableState(s => s[activeConversationId] ?? defaultState);
-  const failed = failures.get(activeConversationId);
+  const failed = state.failure?.job;
   return {
-    sendMessage, continueFrom, addRounds, retryModerator, startFromFocus, retryFromIntervention,
+    sendMessage, continueFrom, addRounds, callOn, retryModerator, startFromFocus, retryFromIntervention,
     stop: () => stopConversationTask(activeConversationId),
-    retryFailed: () => failed && runJob(activeConversationId, failed),
-    canRetry: !!failed && failed.anchorId === useConversationStore.getState()
-      .getConversation(activeConversationId)?.messages.slice(-1)[0]?.id,
+    retryFailed,
+    canRetry: !!failed && failed.anchorId === discussionTailId(useConversationStore.getState().getConversation(activeConversationId)),
     isGenerating: state.round !== null,
     currentSpeaker: state.speaker,
+    roundParticipants: state.roundParticipants,
     currentRound: state.round,
-    totalRounds: state.totalRounds,
-    error: state.error,
+    error: state.failure?.error ?? null,
   };
 }
 
 // ── Message builders ──────────────────────────────────────────────────
 
 type RawMsg = { role: 'system' | 'user' | 'assistant'; content: string };
+
+function chairContext(messages: Message[], focusIdx: number, topic: string) {
+  const focus = messages[focusIdx];
+  if (focus?.focusMode !== 'refine' || !focus.focusRoot) return topic;
+  // Archived chair corrections are not opinions from the last AI synthesis.
+  // The user’s latest direction wins if an earlier clarification conflicts.
+  const earlier = messages.slice(0, focus.role === 'user' ? focusIdx : focusIdx - 1)
+    .filter(m => m.role === 'user' && m.focusMode === 'refine')
+    .slice(-4).map(m => m.focusDirective ?? m.content);
+  return '[Chair’s original objective]: ' + focus.focusRoot
+    + (earlier.length ? '\n\n[Earlier chair clarifications, unless superseded]:\n' + earlier.map(s => '- ' + s).join('\n') : '')
+    + '\n\n[Chair’s current scope or clarification, follow this]: ' + topic;
+}
 
 function mergeConsecutive(raw: RawMsg[]): RawMsg[] {
   if (raw.length === 0) return [];
@@ -255,11 +316,13 @@ function buildRoundtableMessages(
   lang: string,
   topic?: string,
   omitMessageId?: string,
+  selection?: RoundSelection,
+  scopedRouting = false,
 ): RawMsg[] {
   const conversation = useConversationStore.getState().getConversation(conversationId);
   if (!conversation) return [];
   const isMulti = conversation.characters.length > 1;
-  const messages = conversation.messages.filter((m) => m.id !== omitMessageId && m.content.trim());
+  const messages = promptHistory(conversation, omitMessageId);
 
   // Locate moderator syntheses, focus card, and the first user message
   const modIdxs: number[] = [];
@@ -267,12 +330,13 @@ function buildRoundtableMessages(
   let firstUserIdx = -1;
   for (let i = 0; i < messages.length; i++) {
     if (messages[i].characterId === MODERATOR_ID) modIdxs.push(i);
-    if (messages[i].characterId === FOCUS_ID) focusIdx = i;
+    if (isFocus(messages[i])) focusIdx = i;
     if (messages[i].role === 'user' && firstUserIdx < 0) firstUserIdx = i;
   }
   const lastModIdx = modIdxs.length > 0 ? modIdxs[modIdxs.length - 1] : -1;
   const prevModIdx = modIdxs.length > 1 ? modIdxs[modIdxs.length - 2] : -1;
   const hasPrior = isMulti && lastModIdx >= 0;
+  const isolatedOpening = isMulti && selection?.phase === 'opening';
   // Fresh directive: a focus card exists and has been created/edited since the last
   // moderator synthesis (i.e., the chair has adjusted the topic and no round has yet
   // absorbed the change).
@@ -280,36 +344,61 @@ function buildRoundtableMessages(
 
   const resolvedTopic =
     (topic && topic.trim()) ||
-    (focusIdx >= 0 ? messages[focusIdx].content.trim() : '') ||
+    (focusIdx >= 0 ? focusText(messages[focusIdx]) : '') ||
     (firstUserIdx >= 0 ? messages[firstUserIdx].content.trim() : '');
 
   let suffix = '';
   if (isMulti) {
     suffix = ROUNDTABLE_SUFFIX;
-    if (hasFreshDirective && resolvedTopic) {
+    if (selection?.question && scopedRouting && !isolatedOpening) {
+      suffix += selection.speakers[0] === character.id
+        ? '\n\nFor this round, lead with a concrete answer to the current question. State the assumption your answer depends on.'
+        : '\n\nFor this round, engage the lead’s specific reasoning. Challenge one assumption with a concrete example or boundary; do not manufacture disagreement.';
+    }
+    if (!isolatedOpening && messages[lastModIdx]?.roundSelection?.phase === 'opening') {
+      suffix += '\n\nThis is the first exchange, not another opening statement. Refer to a named guest’s actual claim from the transcript and quote or paraphrase it accurately. '
+        + 'Apply the same concrete case to that claim and your own explanation; explain where they diverge or why they do not. Answer any later reply instead of restating your original position.';
+    }
+    if (hasFreshDirective && resolvedTopic && !isolatedOpening) {
       suffix += `\n\nThe chair has revised the topic in the opening user message. Follow that direction and carry forward relevant insights from earlier rounds.`;
     }
   }
 
+  const brief = roundtableBrief(conversation);
+  const chairTask = isMulti ? conversation.panelTasks?.find(task => task.id === character.id)?.task : undefined;
+  const assignment = chairTask ? undefined : brief?.seats.find(seat => seat.id === character.id)?.contribution;
+  if (isolatedOpening) {
+    suffix += '\n\nThis is an independent opening judgment. Answer the chair in one or two short paragraphs using your assigned lens. '
+      + 'Give one claim with its premise, plus an overlooked condition or a competing explanation only if it matters. '
+      + 'No other guest statements are provided. Do not presume agreement, invent evidence, or argue with an imagined speaker.';
+  } else if (isMulti) {
+    suffix += '\n\nAdd evidence, a counterexample, a decision boundary or a useful test from your own perspective. '
+      + 'If someone already made the same point, do not recap it. Say briefly when you have nothing material to add; do not manufacture disagreement.';
+  }
   const systemPrompt = buildSystemPrompt(character.systemPrompt, lang, suffix);
   const raw: RawMsg[] = [{ role: 'system', content: systemPrompt }];
 
-  // Inject the topic as the opening user turn. This is the sole source of the chair's
-  // voice in context — raw user messages are skipped below.
-  if (resolvedTopic) {
-    raw.push({ role: 'user', content: resolvedTopic });
+  const chair = chairContext(messages, focusIdx, resolvedTopic);
+  if (chair) raw.push({ role: 'user', content: chair });
+
+  if (brief) {
+    raw.push({ role: 'user', content: '[Opening brief, subordinate to the chair’s request]: '
+      + JSON.stringify({ goal: brief.goal, deliverable: brief.deliverable, ...(assignment && { contribution: assignment }) }) });
   }
-
+  if (chairTask) {
+    raw.push({ role: 'user', content: '[Chair’s task for you (use this lens when relevant to the current question)]: ' + chairTask });
+  }
   const modName = i18n.t('moderator.name');
+  let citedSpeechIncluded = false;
 
-  for (let i = 0; i < messages.length; i++) {
+  for (let i = 0; !isolatedOpening && i < messages.length; i++) {
     const msg = messages[i];
 
     // All user messages skipped — topic is already injected above.
     if (msg.role === 'user') continue;
 
     if (msg.characterId === MODERATOR_ID) {
-      raw.push({ role: 'user', content: `[${modName}]: ${msg.content}` });
+      if (i >= prevModIdx) raw.push({ role: 'user', content: '[' + modName + ']: ' + hideModeratorPlan(msg.content, false) });
       continue;
     }
 
@@ -320,17 +409,23 @@ function buildRoundtableMessages(
     const inRecentWindow = !hasPrior || i > prevModIdx; // previous round or current round (or full history)
 
     if (inRecentWindow) {
+      const cited = msg.id === selection?.grounding?.statementId;
+      citedSpeechIncluded ||= cited;
+      const text = cited ? '[Statement under test]: ' + msg.content : msg.content;
       if (isOwn) {
-        raw.push({ role: 'assistant', content: msg.content });
+        raw.push({ role: 'assistant', content: text });
       } else {
-        raw.push({ role: 'user', content: `[${getCharName(msg.characterId)}]: ${msg.content}` });
+        raw.push({ role: 'user', content: '[' + getCharName(msg.characterId) + ']: ' + text });
       }
-    } else if (isOwn) {
-      // Older rounds: preserve only own messages for stance continuity
-      raw.push({ role: 'assistant', content: msg.content });
     }
   }
 
+  if (citedSpeechIncluded && selection?.grounding) {
+    raw.push({ role: 'user', content: '[Host’s link to the original question]: ' + selection.grounding.bearing });
+  }
+  if (selection?.question && selection.question !== resolvedTopic?.replace(/[\r\n\t]+/g, ' ')) {
+    raw.push({ role: 'user', content: '[Question for this round]: ' + selection.question });
+  }
   return mergeConsecutive(raw);
 }
 
@@ -346,60 +441,87 @@ function buildModeratorMessages(
   lang: string,
   topic?: string,
   omitMessageId?: string,
+  roster?: string[],
+  finalRound = false,
+  automatic = false,
+  selection?: RoundSelection,
+  evidence?: Message[],
 ): RawMsg[] {
   const conversation = useConversationStore.getState().getConversation(conversationId);
   if (!conversation) return [];
-  const messages = conversation.messages.filter((m) => m.id !== omitMessageId && m.content.trim());
+  const messages = promptHistory(conversation, omitMessageId);
 
   let lastModIdx = -1;
   let focusIdx = -1;
   let firstUserIdx = -1;
   for (let i = 0; i < messages.length; i++) {
     if (messages[i].characterId === MODERATOR_ID) lastModIdx = i;
-    if (messages[i].characterId === FOCUS_ID) focusIdx = i;
+    if (isFocus(messages[i])) focusIdx = i;
     if (messages[i].role === 'user' && firstUserIdx < 0) firstUserIdx = i;
   }
   const hasFreshDirective = focusIdx > lastModIdx;
 
   const resolvedTopic =
     (topic && topic.trim()) ||
-    (focusIdx >= 0 ? messages[focusIdx].content.trim() : '') ||
+    (focusIdx >= 0 ? focusText(messages[focusIdx]) : '') ||
     (firstUserIdx >= 0 ? messages[firstUserIdx].content.trim() : '');
 
-  const modSuffix = hasFreshDirective && resolvedTopic
-    ? '\n\nThe chair has revised the topic in the opening user message. Open your synthesis with what changed and which earlier insights still apply. Address the revised topic in your unexplored angle and open question.'
+  let modSuffix = hasFreshDirective && resolvedTopic
+    ? '\n\nThe chair has revised the topic in the opening user message. Open your synthesis with what changed and which earlier insights still apply. Carry forward only earlier points that still answer the current scope.'
     : '';
+  const brief = roundtableBrief(conversation);
+  if (roster) {
+    modSuffix += moderatorRoutingSuffix(roster.map(id => ({
+      id, name: getCharName(id), domains: presetCharacters.find(c => c.id === id)?.domain ?? [],
+      contribution: brief?.seats.find(seat => seat.id === id)?.contribution,
+      chairTask: conversation.panelTasks?.find(task => task.id === id)?.task,
+    })), finalRound, automatic, selection?.phase === 'opening');
+  }
   const systemPrompt = buildSystemPrompt(MODERATOR_SYSTEM_PROMPT, lang, modSuffix);
   const raw: RawMsg[] = [{ role: 'system', content: systemPrompt }];
 
-  // Inject topic as the opening user turn (sole source of the chair's voice)
-  if (resolvedTopic) {
-    raw.push({ role: 'user', content: resolvedTopic });
-  }
+  const chair = chairContext(messages, focusIdx, resolvedTopic);
+  if (chair) raw.push({ role: 'user', content: chair });
 
-  // Own prior syntheses — assistant role tracks own evolution
-  for (const msg of messages) {
-    if (msg.characterId === MODERATOR_ID) {
-      raw.push({ role: 'assistant', content: msg.content });
+  if (roster) {
+    // chairContext already carries the exact user words (including the root
+    // and amended scope separately on refinement). Point to it without
+    // repeating a possibly long brief on every moderator turn.
+    const source = messages[focusIdx]?.focusMode === 'refine' && messages[focusIdx]?.focusRoot
+      ? 'the section labelled [Chair’s original objective] above'
+      : 'the preceding request from the chair';
+    const context = {
+      originalQuestion: source,
+      ...(brief && { goal: brief.goal, deliverable: brief.deliverable }),
+      ...(selection?.question && { currentQuestion: selection.question }),
+    };
+    if (Object.keys(context).length) {
+      raw.push({ role: 'user', content: '[Session agenda, subordinate to the chair’s request]: ' + JSON.stringify(context) });
     }
   }
 
-  // Current round character messages (after last moderator, or all if first round)
-  const roundStart = lastModIdx >= 0 ? lastModIdx + 1 : 0;
-  for (let i = roundStart; i < messages.length; i++) {
-    const msg = messages[i];
-    if (msg.role === 'user') continue;
-    if (!msg.characterId || msg.characterId.startsWith('__')) continue;
-    raw.push({ role: 'user', content: `[${getCharName(msg.characterId)}]: ${msg.content}` });
+  // The prior source speech is usually outside this moderator's current-round
+  // window. Carry a bounded excerpt so the synthesis can evaluate the same claim.
+  if (selection?.grounding) {
+    const source = messages.find(m => m.id === selection.grounding?.statementId && m.role === 'character'
+      && m.characterId && !m.characterId.startsWith('__'));
+    if (source?.characterId) {
+      const excerpt = source.content.length > 1400 ? source.content.slice(0, 1400) + '…' : source.content;
+      raw.push({ role: 'user', content: '[Statement under test — ' + getCharName(source.characterId) + ']: '
+        + excerpt + '\n[Host’s link to the original question]: ' + selection.grounding.bearing });
+    }
   }
+
+  // Own prior syntheses — assistant role tracks own evolution
+  for (const msg of messages.filter(m => m.characterId === MODERATOR_ID).slice(-2)) {
+    raw.push({ role: 'assistant', content: hideModeratorPlan(msg.content, false) });
+  }
+
+  const speeches = evidence ?? moderatorEvidence(conversation, omitMessageId);
+  speeches.forEach((msg, index) => {
+    const label = evidence ? '[Statement ' + (index + 1) + '] ' : '';
+    raw.push({ role: 'user', content: '[' + getCharName(msg.characterId!) + ']: ' + label + msg.content });
+  });
 
   return mergeConsecutive(raw);
-}
-
-function fisherYatesShuffle<T>(arr: T[]): T[] {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
 }

@@ -171,6 +171,31 @@ describe('Unified Home Composer', () => {
     expect(screen.getByLabelText(i18n.t('home.topicLabel'))).toHaveValue('');
   });
 
+  it.each(['manual', 'random', 'template'])('scopes drafted tasks to the chosen lineup when starting from %s', async entry => {
+    renderApp();
+    const composer = within(screen.getByLabelText(i18n.t('home.topicLabel')).closest('form')!);
+    fireEvent.click(composer.getByRole('button', { name: new RegExp(i18n.t('home.pickPanelists')) }));
+    fireEvent.click(await screen.findByRole('button', { name: /add to roundtable: socrates/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add to roundtable: confucius/i }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('roundtable.doneSelecting') }));
+    fireEvent.click(composer.getByRole('button', { name: i18n.t('roundtable.panelTasks') }));
+    const task = 'Question the premise';
+    fireEvent.change(await screen.findByLabelText('Task for Socrates'), { target: { value: task } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }));
+
+    if (entry === 'random') {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('home.randomRoundtable')) }));
+    } else if (entry === 'template') {
+      fireEvent.click(screen.getByText(i18n.t('templates.philosophy-debate.name')));
+    } else {
+      fireEvent.click(composer.getByRole('button', { name: new RegExp(i18n.t('roundtable.start')) }));
+    }
+    const [conversation] = useConversationStore.getState().conversations;
+    expect(conversation.characters).toContain('socrates');
+    expect(conversation.panelTasks).toEqual(entry === 'manual' ? [{ id: 'socrates', task }] : undefined);
+  });
+
   it('labels the submit action as chat when a single panelist and topic are selected', async () => {
     renderApp();
     const composer = screen.getByLabelText(i18n.t('home.topicLabel')).closest('form')!;
@@ -196,7 +221,6 @@ describe('Unified Home Composer', () => {
     });
     useSettingsStore.getState().setDefaultProvider('deepseek');
     useSettingsStore.getState().setApiKey('deepseek', 'sk-test');
-    useSettingsStore.getState().setRoundtableRounds(1);
 
     renderApp();
 

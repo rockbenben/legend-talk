@@ -67,10 +67,11 @@ Oppure premi **🎲 Casuale** per iniziare all'istante con 5 pensatori casuali.
 
 Siedi a capotavola come **presidente** (chair) — il dibattito procede alle tue condizioni.
 
-- **Moderatore** — dopo ogni round, un moderatore IA lo sintetizza: raggruppa le affermazioni per idea, nomina un angolo che il round ha lasciato intatto e pone una domanda aperta per quello successivo.
+- **Moderatore** — Il moderatore fa avanzare il dibattito e lo chiude quando c’è una risposta sufficiente. All’inizio parlano tutti; in seguito solo chi può contribuire alla domanda in corso. Puoi interrogare un ospite, rispondere al moderatore per riprendere o riorientare la discussione. All’inizio ogni ospite esprime un giudizio senza leggere gli interventi altrui.
+- **Assegna un compito agli ospiti** — Prima di avviare una tavola con ospiti scelti o tra un turno e l’altro, indica cosa esaminare. Il compito vale solo per l’argomento in corso.
 - **Rifocalizza a metà dibattito** — invia un messaggio durante una tavola rotonda per reindirizzarla. Invece di avviarsi automaticamente, compare una **scheda di focus** modificabile; si impila sopra qualsiasi focus precedente, così i reindirizzamenti anteriori non vanno persi. Affinala, poi premi **Avvia** per ancorare i round successivi su di essa.
 - **Applica e riprova** — modifica qualsiasi messaggio e rigenera da quel punto. I reindirizzamenti del presidente portano con sé uno snapshot del focus, così una nuova generazione ricostruisce dall'esatto stato di focus attivo quando il messaggio è stato inviato.
-- **Imposta i round** — scegli quanti round i pensatori dibattono prima di una pausa, e **Continua** per aggiungerne altri al termine.
+- **Imposta i round** — Il limite automatico è nelle impostazioni generali. Continua riprende una sola domanda aperta.
 - **Aggiungi o rimuovi partecipanti** in qualsiasi momento — trasforma una chat 1 a 1 in una tavola rotonda, o viceversa.
 - **Stop** — annulla la generazione a metà stream; tutto ciò che è già stato scritto viene conservato.
 - **Biforca** — crea una nuova conversazione a partire da qualsiasi messaggio, portando con sé il contesto precedente.

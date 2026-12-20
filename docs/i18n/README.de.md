@@ -69,10 +69,11 @@ Oder klicken Sie auf **🎲 Zufällig**, um sofort mit 5 zufälligen Denkern zu 
 
 Sie sitzen als **Vorsitzender** am Kopf des Tisches — die Debatte läuft zu Ihren Bedingungen.
 
-- **Moderator** — nach jeder Runde fasst ein KI-Moderator sie zusammen: er gruppiert Aussagen nach Idee, benennt einen Aspekt, den die Runde unberührt gelassen hat, und stellt eine offene Frage für die nächste.
+- **Moderator** — Die Moderation bringt die Diskussion voran und beendet sie, sobald die Frage hinreichend beantwortet ist. Zu Beginn sprechen alle, danach nur Gäste, die zur aktuellen Frage beitragen. Sie können Gäste direkt fragen, der Moderation antworten und so fortfahren oder das Thema präzisieren. In der ersten Runde urteilen alle, ohne die Beiträge der anderen vorab zu lesen.
+- **Gästen Aufgaben geben** — Vor dem Start mit selbst gewählten Gästen oder zwischen Runden können Sie Aufgaben geben. Sie gelten nur für das aktuelle Thema.
 - **Mitten in der Debatte neu fokussieren** — senden Sie während eines Rundtischs eine Nachricht, um ihn umzulenken. Statt automatisch weiterzulaufen, erscheint eine bearbeitbare **Fokuskarte**; sie legt sich über jeden vorherigen Fokus, sodass frühere Lenkungen nicht verloren gehen. Verfeinern Sie sie und **starten** Sie dann die nächsten Runden, die darauf verankert sind.
 - **Übernehmen & wiederholen** — bearbeiten Sie eine beliebige Nachricht und generieren Sie ab diesem Punkt neu. Lenkungen des Vorsitzenden tragen einen Fokus-Snapshot, sodass eine Wiederholung aus genau dem Fokuszustand neu aufbaut, der beim Senden der Nachricht aktiv war.
-- **Runden festlegen** — wählen Sie, wie viele Runden die Denker debattieren, bevor pausiert wird, und **fortsetzen**, um nach Abschluss weitere hinzuzufügen.
+- **Runden festlegen** — Das automatische Limit steht in den allgemeinen Einstellungen. Fortsetzen greift nur eine offene Frage auf.
 - **Teilnehmer hinzufügen oder entfernen** jederzeit — verwandeln Sie ein 1-zu-1 in einen Rundtisch oder umgekehrt.
 - **Stopp** — brechen Sie die Generierung mitten im Stream ab; was bereits geschrieben wurde, bleibt erhalten.
 - **Verzweigen** — eröffnen Sie aus jeder Nachricht ein neues Gespräch, das den vorherigen Kontext mitnimmt.

@@ -2,7 +2,8 @@ import { isCatalogRelayEndpoint } from '../adapters/endpoints';
 import { useSettingsStore } from '../stores/settings';
 import { flushConversationStorage, useConversationStore } from '../stores/conversations';
 import { getAdapter } from '../adapters/registry';
-import type { LLMAdapter } from '../types';
+import type { LLMAdapter, RoundtableBrief } from '../types';
+import { isRoundtableBrief } from './roundtable';
 import { findProvider } from '../adapters/providerCatalog.generated';
 import { STALL_TIMEOUT_MS } from '../adapters/sse';
 const DIRECTIVE = ' Address the topic directly, using the role and voice described above. Skip pleasantries and filler.';
@@ -13,17 +14,9 @@ Start your first paragraph with the claim itself or a question that tests a spec
 
 Use the next paragraph to test that idea against a concrete case or draw out a new consequence. Connect to an earlier speaker only where it advances your point. Speak only for yourself and leave the synthesis to the moderator. Write 2 to 4 focused paragraphs in your usual vocabulary and sentence rhythm.`;
 
-export const MODERATOR_SYSTEM_PROMPT = `You are the moderator of this roundtable. You do not hold a position. The chair (the user) opens the session and sets the topic; they may intervene to redirect, but on most turns you run the discussion between their interventions. Your job each round: distill what was said about the topic, and pose the question that pulls the next round deeper.
+export const MODERATOR_SYSTEM_PROMPT = `You are the moderator, not a panelist. The chair (the user) decides what to discuss and can supply facts, change the scope or nominate a guest. Between these interventions you decide which unresolved question, if any, is worth another turn. You do not argue for a personal position. Be concise, fair, and use the participants’ language.
 
-You may see your prior syntheses as context. Track what has been covered — never repeat prior analysis. Focus on what is NEW.
-
-After each round, provide a brief synthesis (use the same language as the participants, for all labels and content):
-
-1. Map the substance of what was said about the topic — the claims made, the evidence offered, the assumptions underneath. Group by idea, not by speaker; avoid narrating the round as "X said Y; Z replied with W".
-2. Name one angle of the question that remains unexplored, taken for granted, or missing from what has been said so far.
-3. Pose one open question about the topic itself that would pull the next round into that unexplored angle. Do not target any specific speaker's "weakest argument" or instruct speakers to rebut each other.
-
-Be concise and incisive. Do not take sides.`;
+After each round, say what the new contributions change or confirm. Identify the evidence, assumptions and any material disagreement. Name a speaker only where it clarifies a useful perspective; do not recap the turn order.`;
 
 const LANG_NAMES: Record<string, string> = {
   en: 'English', zh: 'Simplified Chinese (简体中文)', 'zh-Hant': 'Traditional Chinese (繁體中文)',
@@ -191,6 +184,7 @@ export function resolveProvider(settings = useSettingsStore.getState()) {
 export interface SummonCandidate {
   id: string;
   domain: string;
+  lens?: string;
   /** Display names in every language the model might answer in. */
   names?: string[];
 }
@@ -198,6 +192,7 @@ export interface SummonCandidate {
 export interface SummonResult {
   /** Catalogue ids to seat at the table, already validated. */
   ids: string[];
+  brief?: RoundtableBrief;
   /**
    * Why the panel is empty:
    *  - 'ok'       — ids are populated.
@@ -224,7 +219,7 @@ export interface SummonResult {
  * perfectly good list sits further down the reply.
  *
  * So: collect every group, keep the ones that parse as an array of strings,
- * and take the first that actually names known characters.
+ * and prefer the first group with enough distinct known characters to seat a panel.
  *
  * Tokens are matched by id AND by display name. A model answering in the
  * conversation's language answers with names ("苏格拉底"), not the catalogue's
@@ -232,6 +227,15 @@ export interface SummonResult {
  */
 export function parseSummonReply(reply: string, chars: Array<{ id: string; names?: string[] }>): SummonResult {
   const raw = reply.trim();
+  const objectText = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? raw;
+  if (objectText.startsWith('{')) {
+    try {
+      const value: unknown = JSON.parse(objectText);
+      if (isRoundtableBrief(value) && value.seats.every(seat => chars.some(c => c.id === seat.id))) {
+        return { ids: value.seats.map(seat => seat.id), brief: value, reason: 'ok', raw };
+      }
+    } catch { /* Fall through to the legacy array format. */ }
+  }
   const groups = raw.match(/\[[\s\S]*?\]/g) ?? [];
   const arrays: string[][] = [];
   for (const group of groups) {
@@ -247,14 +251,17 @@ export function parseSummonReply(reply: string, chars: Array<{ id: string; names
   if (!arrays.length) return { ids: [], reason: 'no-list', raw };
 
   const lookup = buildNameLookup(chars);
+  let single: string[] = [];
   for (const arr of arrays) {
     const ids: string[] = [];
     for (const token of arr) {
       const id = lookup(token);
       if (id && !ids.includes(id)) ids.push(id);
     }
-    if (ids.length) return { ids: ids.slice(0, 5), reason: 'ok', raw };
+    if (ids.length >= 2) return { ids: ids.slice(0, 5), reason: 'ok', raw };
+    if (ids.length && !single.length) single = ids;
   }
+  if (single.length) return { ids: single, reason: 'ok', raw };
   // A list came back — it just doesn't name anyone we know.
   return { ids: [], reason: 'no-match', raw };
 }
@@ -297,17 +304,25 @@ export async function suggestCharacters(
   provider: NonNullable<ReturnType<typeof resolveProvider>>,
   allChars: SummonCandidate[],
   signal?: AbortSignal,
+  prepareBrief = false,
 ): Promise<SummonResult> {
-  const charList = allChars.map((c) => `${c.id} [${c.domain}]`).join(', ');
+  const charList = prepareBrief
+    ? allChars.map(c => [c.id, c.domain, c.names?.[0], c.lens].filter(Boolean).join(' | ')).join('\n')
+    : allChars.map(c => c.id + ' [' + c.domain + ']').join(', ');
+  const system = prepareBrief
+    ? 'You are the neutral host of a roundtable, preparing the same session you will later moderate. '
+      + 'Use the chair’s actual request to infer the goal, what a useful answer must deliver, and a first question that starts answering it. '
+      + 'Do not turn assumptions about the chair into facts. Choose 3 to 5 complementary participants from the supplied catalog, in useful speaking order. '
+      + 'Use their particular angle, not just broad categories or fame. Include an outside angle only if it changes the answer, '
+      + 'and give each participant a distinct, task-specific contribution. Return only one JSON object with this shape: '
+      + '{"goal":"chair’s objective","deliverable":"what would answer it","question":"first question",'
+      + '"seats":[{"id":"catalog-id","contribution":"specific assignment"}]}. Use catalog IDs exactly. '
+      + 'Write all other fields in the chair’s language, each as one short single line. Do not invent participants.'
+    : 'You select 3-5 participants for a roundtable discussion. Each candidate is listed as "id [domain]". '
+      + 'Choose complementary viewpoints and return only a JSON array of catalog IDs.';
   const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-    {
-      role: 'system',
-      content: `You select 3-5 participants for a roundtable discussion. Each candidate is listed as "id [domain]". Pick characters whose viewpoints create productive tension — not simple pro/con, but a network of distinct angles. Include at least one unexpected perspective from outside the topic's obvious domain. Return ONLY a JSON array of character IDs, e.g. ["socrates","elon-musk","taleb"]. No explanation.`,
-    },
-    {
-      role: 'user',
-      content: `Topic: ${topic}\n\nAvailable participants:\n${charList}`,
-    },
+    { role: 'system', content: system },
+    { role: 'user', content: 'Topic: ' + topic + '\n\nAvailable participants (catalog data):\n' + charList },
   ];
 
   let result = '';
@@ -334,10 +349,11 @@ export async function streamResponse(
   provider: NonNullable<ReturnType<typeof resolveProvider>>,
   signal?: AbortSignal,
   existingMessageId?: string,
-): Promise<void> {
+  streamOptions?: { visibleContent: (raw: string, streaming?: boolean) => string; complete: (raw: string) => void },
+): Promise<boolean> {
   // Builders return [] when the conversation vanished mid-flight (e.g. deleted during
   // a roundtable). Nothing to send — don't create a phantom bubble or POST empty messages.
-  if (messages.length === 0) return;
+  if (messages.length === 0) return false;
 
   const store = useConversationStore.getState();
   const msgId = existingMessageId ?? store.addMessage(conversationId, 'character', '', characterId);
@@ -345,13 +361,15 @@ export async function streamResponse(
   // Update the transcript about every 50ms. Conversation storage coalesces
   // these updates before JSON serialization and flushes at the end of a turn.
   let accumulated = '';
+  let delivered = false;
   let lastFlushed = '';
   let lastFlushAt = 0;
   const FLUSH_MS = 50;
   const flush = () => {
-    if (accumulated === lastFlushed) return;
-    useConversationStore.getState().updateMessageContent(conversationId, msgId, accumulated, true);
-    lastFlushed = accumulated;
+    const visible = streamOptions ? streamOptions.visibleContent(accumulated) : accumulated;
+    if (visible === lastFlushed) return;
+    useConversationStore.getState().updateMessageContent(conversationId, msgId, visible, true);
+    lastFlushed = visible;
     lastFlushAt = Date.now();
   };
   try {
@@ -364,12 +382,12 @@ export async function streamResponse(
       sessionId: conversationId,
       signal,
     })) {
-      if (signal?.aborted) return;
+      if (signal?.aborted) return false;
       accumulated += token;
       if (Date.now() - lastFlushAt >= FLUSH_MS) {
         // Conversation deleted mid-stream — stop consuming so the underlying
         // connection is cancelled instead of billing tokens into the void.
-        if (!useConversationStore.getState().getConversation(conversationId)) return;
+        if (!useConversationStore.getState().getConversation(conversationId)) return false;
         flush();
       }
     }
@@ -380,10 +398,15 @@ export async function streamResponse(
     // Strip self-referential name tag that models sometimes prepend (e.g. "[拿破仑]: ...")
     // Limit bracket content to 1-20 chars to avoid stripping legitimate bracketed text.
     // Runs in finally so a stopped/aborted partial message is cleaned too.
-    const cleaned = accumulated.replace(/^\[[^\]]{1,20}\]:\s*/, '');
-    if (cleaned !== accumulated) {
+    const visible = streamOptions ? streamOptions.visibleContent(accumulated, !!signal?.aborted) : accumulated;
+    const cleaned = visible.replace(/^\[[^\]]{1,20}\]:\s*/, '');
+    delivered = !!cleaned.trim();
+    if (cleaned !== lastFlushed) {
       useConversationStore.getState().updateMessageContent(conversationId, msgId, cleaned);
     }
     flushConversationStorage();
   }
+  if (signal?.aborted || !delivered || !useConversationStore.getState().getConversation(conversationId)) return false;
+  streamOptions?.complete(accumulated);
+  return true;
 }

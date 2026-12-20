@@ -11,6 +11,14 @@ beforeEach(() => {
 });
 
 describe('settingsStore', () => {
+  it('discards retired round counts from saved settings and imports without affecting the other fields', async () => {
+    const legacy = { theme: 'dark', roundtableRounds: 1 };
+    localStorage.setItem('legend-talk-settings', JSON.stringify({ version: 4, state: legacy }));
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState()).toMatchObject({ theme: 'dark' });
+    expect(useSettingsStore.getState()).not.toHaveProperty('roundtableRounds');
+    expect(prepareSettingsImport(legacy, {}, useSettingsStore.getState()).next).not.toHaveProperty('roundtableRounds');
+  });
   it.each([
     ['grok', 'grok-4.6', 'https://api.x.ai/v1', 'medium', 'medium'],
     ['opencodeZen', 'deepseek-v4.1-flash', 'https://opencode.ai/zen/v1', 'high', 'high'],

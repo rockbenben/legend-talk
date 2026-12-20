@@ -1,13 +1,23 @@
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { webcrypto } from 'node:crypto';
+import type { ReactNode } from 'react';
+import type { Message } from '../../src/types';
 import { MemoryRouter } from 'react-router-dom';
 import { App as AntApp } from 'antd';
-import { VirtuosoMockContext } from 'react-virtuoso';
 import { ChatView } from '../../src/components/ChatView';
 import { useConversationStore } from '../../src/stores/conversations';
 import { useSettingsStore } from '../../src/stores/settings';
 import * as registry from '../../src/adapters/registry';
 import i18n from '../../src/i18n';
+import { MODERATOR_SYSTEM_PROMPT } from '../../src/utils/prompt';
+
+// jsdom cannot resolve Virtuoso's initial scroll-to-last layout. Render the
+// same item callback without virtualization for these UI contract assertions.
+vi.mock('react-virtuoso', () => ({
+  Virtuoso: ({ data, itemContent }: { data: Message[]; itemContent: (index: number, item: Message) => ReactNode }) => (
+    <>{data.map((item, index) => <div key={item.id}>{itemContent(index, item)}</div>)}</>
+  ),
+}));
 
 // jsdom gaps (matchMedia, ResizeObserver) are filled in tests/setup.ts.
 
@@ -18,13 +28,14 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-/** An adapter that answers with prose instead of the requested JSON array. */
-function mockAdapter(reply: string) {
+function mockAdapter(reply: string, moderatorReply = reply) {
   vi.spyOn(registry, 'getAdapter').mockReturnValue({
     id: 'deepseek',
     name: 'DeepSeek',
     models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }],
-    chat: async function* () { yield reply; },
+    chat: async function* ({ messages }) {
+      yield messages[0]?.content.includes(MODERATOR_SYSTEM_PROMPT) ? moderatorReply : reply;
+    },
   });
   useSettingsStore.getState().setApiKey('deepseek', 'sk-test');
 }
@@ -39,7 +50,47 @@ function renderChat(convId: string) {
   );
 }
 
-it('numbers round navigation and transcript consistently after a chair intervention in a stopped round', () => {
+it('reopens a refinement as a draft without clearing same-topic guest tasks', () => {
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'munger']);
+  const tasks = [{ id: 'socrates', task: 'Check assumptions' }];
+  store.addMessage(id, 'user', 'Original goal', undefined);
+  store.setPanelTasks(id, tasks);
+  const intervention = store.addMessage(id, 'user', 'One team', undefined, 'Two weeks');
+  const card = store.addMessage(id, 'character', 'Edited wording', '__focus__');
+  store.setFocusScope(id, card, 'refine', 'Original goal');
+  store.addMessage(id, 'character', 'Later speech', 'munger');
+  renderChat(id);
+  fireEvent.click(screen.getAllByRole('button', { name: i18n.t('chat.regenerate') })[1]);
+  const reopened = store.getConversation(id)!;
+  expect(reopened.panelTasks).toEqual(tasks);
+  expect(reopened.messages).toHaveLength(3);
+  expect(reopened.messages[1]).toMatchObject({ id: intervention, focusSnapshot: 'Two weeks' });
+  expect(reopened.messages[1].focusMode).toBeUndefined();
+  expect(reopened.messages[2]).toMatchObject({ characterId: '__focus__', content: 'Two weeks\n\nOne team' });
+});
+
+it('passes the nominated guest snapshot through the regenerate button', async () => {
+  mockAdapter('Regenerated response', 'Synthesis<!--LT_ROUND_PLAN {"status":"continue","question":"Which assumption fails?",'
+    + '"speakers":["socrates"],"target":1,"bearing":"The result can change the decision."}-->');
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'confucius', 'taleb']);
+  store.addMessage(id, 'user', 'Topic', undefined);
+  store.addMessage(id, 'character', 'A proposal', 'socrates');
+  store.addMessage(id, 'character', 'Synthesis', '__moderator__', undefined,
+    { speakers: ['socrates', 'confucius'], question: 'What could go wrong?', status: 'continue' });
+  store.addMessage(id, 'character', 'Nominated response', 'taleb', undefined,
+    { speakers: ['taleb'], question: 'What could go wrong?', singleRound: true });
+  renderChat(id);
+  const retry = screen.getAllByRole('button', { name: i18n.t('chat.regenerate') });
+  fireEvent.click(retry[retry.length - 1]);
+  await waitFor(() => expect(store.getConversation(id)!.messages[4]?.roundSelection?.status).toBe('continue'));
+  const replay = store.getConversation(id)!.messages.slice(3);
+  expect(replay.map(m => m.characterId)).toEqual(['taleb', '__moderator__']);
+  expect(replay[0].content).toBe('Regenerated response');
+});
+
+it('numbers round navigation and transcript consistently after a chair intervention in a stopped round', async () => {
   const store = useConversationStore.getState();
   const id = store.createConversation('roundtable', ['socrates', 'confucius']);
   store.addMessage(id, 'user', 'Topic', undefined);
@@ -48,17 +99,101 @@ it('numbers round navigation and transcript consistently after a chair intervent
   store.addMessage(id, 'character', 'Focus card', '__focus__');
   store.addMessage(id, 'character', 'Speech after restart', 'confucius');
 
-  const { container } = render(
-    <VirtuosoMockContext.Provider value={{ viewportHeight: 600, itemHeight: 50 }}>
-      <MemoryRouter><AntApp><ChatView conversationId={id} /></AntApp></MemoryRouter>
-    </VirtuosoMockContext.Provider>,
-  );
+  const { container } = renderChat(id);
   const navigation = screen.getByRole('navigation', { name: i18n.t('roundtable.rounds') });
   const labels = within(navigation).getAllByRole('button').map((button) => button.textContent);
-  const markers = Array.from(container.querySelectorAll('.lt-round-marker'), (marker) => marker.textContent);
-
+  const picker = screen.getByRole('combobox', { name: i18n.t('roundtable.rounds') });
+  const options = within(picker).getAllByRole('option').slice(1);
   expect(labels).toEqual(['Round 1', 'Round 2']);
-  expect(markers).toEqual(labels);
+  expect(options.map(option => option.textContent)).toEqual(labels);
+  await waitFor(() => {
+    const markers = Array.from(container.querySelectorAll('.lt-round-marker'));
+    expect(markers.map(marker => marker.textContent)).toEqual(labels);
+    expect(markers.map(marker => marker.getAttribute('data-round-start')))
+      .toEqual(options.map(option => (option as HTMLOptionElement).value));
+  });
+});
+
+it('stops at the host when regenerating a manually continued speech', async () => {
+  mockAdapter('Guest response', 'Next step<!--LT_ROUND_PLAN {"status":"continue","question":"Which assumption fails?",'
+    + '"speakers":["confucius"],"target":1,"bearing":"The result can change the decision."}-->');
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'confucius']);
+  store.addMessage(id, 'user', 'Topic', undefined);
+  store.addMessage(id, 'character', 'A proposal', 'confucius');
+  store.addMessage(id, 'character', 'Synthesis', '__moderator__', undefined,
+    { speakers: ['socrates'], question: 'What could go wrong?', status: 'continue' });
+  renderChat(id);
+  const messages = () => store.getConversation(id)!.messages;
+  fireEvent.click(screen.getByRole('button', { name: 'Resume discussion' }));
+  await waitFor(() => expect(messages()[4]?.roundSelection?.status).toBe('continue'));
+  const original = messages()[3];
+  const retry = screen.getAllByRole('button', { name: i18n.t('chat.regenerate') });
+  fireEvent.click(retry[retry.length - 2]);
+  await waitFor(() => {
+    expect(messages()[3]?.id).not.toBe(original.id);
+    expect(messages()[4]?.roundSelection?.status).toBe('continue');
+  });
+  expect(messages().slice(3).map(m => m.characterId)).toEqual(['socrates', '__moderator__']);
+  expect(screen.getByRole('button', { name: 'Resume discussion' })).toBeEnabled();
+});
+
+it('keeps the host question visible once the chair has answered it', async () => {
+  mockAdapter('A revised proposal', 'The deadline is feasible.');
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'confucius']);
+  const question = 'When is the deadline?';
+  store.addMessage(id, 'user', 'Plan a pilot', undefined);
+  store.addMessage(id, 'character', 'A proposal', 'socrates');
+  store.addMessage(id, 'character', 'The schedule depends on timing.', '__moderator__', undefined,
+    { speakers: ['socrates'], question, status: 'chair' });
+  renderChat(id);
+  expect(screen.getByText(question)).toBeVisible();
+  fireEvent.change(screen.getByPlaceholderText(i18n.t('roundtable.chairAnswerPlaceholder')), {
+    target: { value: 'Next Friday' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /continue with my answer/i }));
+  expect(await screen.findByText('The deadline is feasible.')).toBeVisible();
+  expect(screen.getByText(question)).toBeVisible();
+});
+
+it('keeps an older moderator question visible in the transcript and describes the short continue button', async () => {
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'confucius']);
+  const question = 'Which result would change the recommendation, and why?';
+  store.addMessage(id, 'user', 'Topic', undefined);
+  store.addMessage(id, 'character', 'A guest suggests a pilot.', 'socrates');
+  store.addMessage(id, 'character', 'The host summarizes the trade-off.', '__moderator__', undefined,
+    { speakers: ['socrates'], question });
+
+  const { container } = renderChat(id);
+  const action = screen.getByRole('button', { name: 'Resume discussion' });
+  expect(action).toHaveAccessibleDescription(question);
+  await waitFor(() => expect(container.querySelector('.lt-chair-next-question')).toHaveTextContent(question));
+});
+
+it.each([
+  ['opening', 'Preliminary conclusion'],
+  [undefined, 'Discussion complete'],
+] as const)('distinguishes a %s host conclusion from a completed discussion', (phase, label) => {
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'confucius']);
+  store.addMessage(id, 'user', 'Topic', undefined);
+  store.addMessage(id, 'character', 'The host offers a result.', '__moderator__', undefined,
+    { speakers: ['socrates', 'confucius'], question: '', status: 'done', phase });
+  renderChat(id);
+  expect(screen.getByRole('status')).toHaveTextContent(label);
+});
+
+it('shows a provisional checkpoint, not completion or blind continuation, when the host has no grounded follow-up', () => {
+  const store = useConversationStore.getState();
+  const id = store.createConversation('roundtable', ['socrates', 'confucius']);
+  store.addMessage(id, 'user', 'Topic', undefined);
+  store.addMessage(id, 'character', 'Provisional result.', '__moderator__', undefined,
+    { speakers: ['socrates'], question: '', status: 'pause' });
+  renderChat(id);
+  expect(screen.getByRole('status')).toHaveTextContent('Preliminary conclusion');
+  expect(screen.queryByRole('button', { name: 'Resume discussion' })).toBeNull();
 });
 
 describe('ChatView — a panel that could not be assembled', () => {
@@ -277,6 +412,41 @@ describe('ChatView — a roundtable that has not started', () => {
 });
 
 describe('ChatView — roundtable recovery', () => {
+  it.each([false, true])('retries a resumed moderator beneath a summary (all guests replaced: %s)', async replaced => {
+    let requests = 0;
+    mockAdapter('OK');
+    vi.mocked(registry.getAdapter).mockReturnValue({
+      ...registry.getAdapter('deepseek')!,
+      async *chat() {
+        if (++requests === 1) throw new Error('[503] upstream unavailable');
+        yield 'Recovered synthesis';
+      },
+    });
+    const store = useConversationStore.getState();
+    const id = store.createConversation('roundtable', ['socrates', 'kant']);
+    store.addMessage(id, 'user', 'Topic', undefined);
+    const selection = { speakers: ['socrates', 'kant'], question: 'Which test?' };
+    for (const guest of selection.speakers) {
+      const speech = store.addMessage(id, 'character', 'Statement by ' + guest, guest, undefined, selection);
+      store.completeRoundSpeech(id, speech);
+    }
+    const partial = store.addMessage(id, 'character', 'Partial synthesis', '__moderator__');
+    const summary = store.addMessage(id, 'character', 'Explicit summary', '__summarize__');
+    if (replaced) {
+      store.replacePanelist(id, 'socrates', 'munger');
+      store.replacePanelist(id, 'kant', 'feynman');
+    }
+    renderChat(id);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume discussion' }));
+    await screen.findByText(/upstream unavailable/i);
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(store.getConversation(id)!.messages[3].content).toBe('Recovered synthesis'));
+    expect(requests).toBe(2);
+    expect(store.getConversation(id)!.messages.slice(3).map(m => m.id)).toEqual([partial, summary]);
+  });
+
   it('retries the failed synthesis without deleting earlier rounds or repeating speakers', async () => {
     let requests = 0;
     mockAdapter('OK');
@@ -288,7 +458,6 @@ describe('ChatView — roundtable recovery', () => {
         yield 'Reply ' + requests;
       },
     });
-    useSettingsStore.getState().setRoundtableRounds(1);
     const store = useConversationStore.getState();
     const id = store.createConversation('roundtable', ['socrates', 'kant']);
     store.addMessage(id, 'user', 'Topic', undefined);
@@ -297,7 +466,7 @@ describe('ChatView — roundtable recovery', () => {
     store.addMessage(id, 'character', 'Previous synthesis', '__moderator__');
     renderChat(id);
 
-    fireEvent.click(screen.getByRole('button', { name: /1 more round/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Resume discussion/i }));
     await screen.findByText(/upstream unavailable/i);
     const failed = store.getConversation(id)!.messages;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

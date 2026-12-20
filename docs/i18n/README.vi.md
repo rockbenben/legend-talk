@@ -67,10 +67,11 @@ Hoặc nhấn **🎲 Ngẫu nhiên** để bắt đầu ngay với 5 nhà tư t�
 
 Bạn ngồi ở vị trí đầu bàn với vai trò **chủ tịch** — cuộc tranh luận diễn ra theo điều kiện của bạn.
 
-- **Người điều phối** — sau mỗi vòng, một người điều phối AI tổng hợp lại: nhóm các luận điểm theo ý tưởng, nêu tên một góc độ mà vòng vừa rồi chưa chạm tới, và đặt ra một câu hỏi mở cho vòng tiếp theo.
+- **Người điều phối** — Người điều phối thúc đẩy thảo luận và kết thúc khi đã có câu trả lời đủ rõ. Mọi khách mời phát biểu ở vòng đầu; sau đó chỉ người có thể làm rõ câu hỏi hiện tại mới phát biểu. Bạn có thể hỏi đích danh, trả lời người điều phối để tiếp tục hoặc đổi hướng thảo luận. Ở vòng đầu, mỗi khách mời tự đưa ra nhận định mà không đọc ý kiến của người khác.
+- **Giao nhiệm vụ cho khách mời** — Trước khi bắt đầu bàn tự chọn hoặc giữa các vòng, hãy chỉ rõ phần cần từng khách mời xem xét. Nhiệm vụ chỉ áp dụng cho chủ đề hiện tại.
 - **Tái tập trung giữa cuộc tranh luận** — gửi một tin nhắn trong lúc bàn tròn đang diễn ra để chuyển hướng nó. Thay vì tự động chạy, một **thẻ tiêu điểm** có thể chỉnh sửa sẽ xuất hiện; nó xếp chồng lên bất kỳ tiêu điểm trước đó nên những lần định hướng trước không bị mất. Tinh chỉnh nó, rồi **Bắt đầu** các vòng tiếp theo neo vào đó.
 - **Áp dụng & thử lại** — chỉnh sửa bất kỳ tin nhắn nào và tạo lại từ điểm đó. Các lần định hướng của chủ tịch mang theo một ảnh chụp tiêu điểm, nên việc thử lại sẽ xây dựng lại từ đúng trạng thái tiêu điểm đang hoạt động khi tin nhắn được gửi.
-- **Đặt số vòng** — chọn số vòng mà các nhà tư tưởng tranh luận trước khi tạm dừng, và **Tiếp tục** để thêm vòng khi họ kết thúc.
+- **Đặt số vòng** — Giới hạn tự động nằm trong cài đặt chung. Tiếp tục chỉ đào sâu một câu hỏi còn bỏ ngỏ.
 - **Thêm hoặc xóa người tham gia** bất cứ lúc nào — biến một cuộc chat 1-1 thành bàn tròn, hoặc ngược lại.
 - **Dừng** — hủy việc tạo giữa chừng; những gì đã được viết ra vẫn được giữ lại.
 - **Nhánh** — tách ra một cuộc trò chuyện mới từ bất kỳ tin nhắn nào, mang theo ngữ cảnh trước đó.

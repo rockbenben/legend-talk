@@ -67,10 +67,11 @@ Ou cliquez sur **🎲 Aléatoire** pour démarrer instantanément avec 5 penseur
 
 Vous siégez en bout de table en tant que **président** — le débat se déroule selon vos règles.
 
-- **Modérateur** — après chaque tour, un modérateur IA en fait la synthèse : il regroupe les arguments par idée, nomme un angle que le tour a laissé inexploré et pose une question ouverte pour le suivant.
+- **Modérateur** — L’animateur fait avancer la discussion et la clôt quand la réponse est suffisante. Tout le monde intervient au premier tour, puis seuls les invités utiles à la question du moment prennent la parole. Vous pouvez interroger un invité, répondre à l’animateur pour reprendre ou réorienter la discussion. Au premier tour, chacun formule son avis sans lire les interventions des autres.
+- **Donner un rôle aux invités** — Avant une table ronde sur mesure ou entre deux tours, indiquez le point que chaque invité doit examiner. La mission vaut pour le sujet en cours.
 - **Recentrer en cours de débat** — envoyez un message pendant une table ronde pour la réorienter. Au lieu de s'exécuter automatiquement, une **carte de focus** modifiable apparaît ; elle s'empile sur tout focus antérieur afin que les orientations précédentes ne soient pas perdues. Affinez-la, puis **Démarrez** les tours suivants en l'ancrant dessus.
 - **Appliquer et recommencer** — modifiez n'importe quel message et régénérez à partir de ce point. Les orientations du président portent un instantané du focus, de sorte qu'un nouvel essai se reconstruit à partir de l'état exact du focus actif au moment de l'envoi du message.
-- **Configurer les tours** — choisissez combien de tours les penseurs débattent avant de marquer une pause, et **Continuez** pour en ajouter d'autres une fois qu'ils ont terminé.
+- **Configurer les tours** — La limite automatique se règle dans les paramètres généraux. Reprendre ne traite qu’une seule question ouverte.
 - **Ajouter ou retirer des participants** à tout moment — transformez un tête-à-tête en table ronde, ou l'inverse.
 - **Arrêter** — annulez la génération en cours ; tout ce qui a déjà été écrit est conservé.
 - **Bifurquer** — créez une nouvelle conversation à partir de n'importe quel message, en emportant le contexte antérieur avec elle.

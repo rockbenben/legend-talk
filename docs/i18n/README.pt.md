@@ -67,10 +67,11 @@ Ou clique em **🎲 Aleatório** para começar na hora com 5 pensadores aleatór
 
 Você se senta à cabeceira da mesa como o **presidente** — o debate corre nos seus termos.
 
-- **Mediador** — após cada rodada, um mediador de IA a sintetiza: agrupa as afirmações por ideia, aponta um ângulo que a rodada deixou de explorar e propõe uma pergunta aberta para a próxima.
+- **Mediador** — O moderador faz a discussão avançar e a encerra quando já há uma resposta suficiente. Todos falam na abertura; depois, só quem pode contribuir para a questão atual. Você pode perguntar a um convidado, responder ao moderador para retomar ou redirecionar a pauta. Na abertura, cada convidado forma seu próprio juízo sem ler as falas dos demais.
+- **Atribuir tarefas aos convidados** — Antes de iniciar uma mesa com convidados escolhidos ou entre rodadas, indique o que cada um deve examinar. A tarefa vale só para o tema atual.
 - **Reorientar no meio do debate** — envie uma mensagem durante uma mesa redonda para redirecioná-la. Em vez de executar automaticamente, surge um **cartão de foco** editável; ele se empilha sobre qualquer foco anterior, para que as orientações anteriores não se percam. Refine-o e então **Inicie** as próximas rodadas ancoradas nele.
 - **Aplicar e repetir** — edite qualquer mensagem e regenere a partir daquele ponto. As orientações do presidente carregam um instantâneo do foco, então uma repetição reconstrói a partir do estado exato de foco que estava ativo quando a mensagem foi enviada.
-- **Definir rodadas** — escolha quantas rodadas os pensadores debatem antes de pausar e **Continue** para adicionar mais quando terminarem.
+- **Definir rodadas** — O limite automático fica nas configurações gerais. Continuar retoma só uma questão em aberto.
 - **Adicionar ou remover participantes** a qualquer momento — transforme um 1 a 1 em mesa redonda, ou o contrário.
 - **Parar** — cancele a geração no meio do fluxo; o que já foi escrito é mantido.
 - **Ramificar** — bifurque uma nova conversa a partir de qualquer mensagem, levando o contexto anterior com ela.

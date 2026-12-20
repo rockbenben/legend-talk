@@ -1,5 +1,17 @@
-import type { Conversation } from '../types';
+import type { Conversation, Message } from '../types';
 import i18n from '../i18n';
+
+export function transcriptQuestion(msg: Message) {
+  const selection = msg.roundSelection;
+  if (msg.role !== 'character' || msg.characterId !== '__moderator__' || !msg.content.trim()
+      || !selection?.question || selection.status === 'done' || msg.content.includes(selection.question)) return;
+  return selection.question;
+}
+
+export function transcriptText(msg: Message) {
+  const question = transcriptQuestion(msg);
+  return question ? msg.content + '\n\n' + question : msg.content;
+}
 
 /**
  * The role labels the export writes — the SAME labels the transcript shows on
@@ -39,7 +51,7 @@ export function exportAsMarkdown(
     const name = resolveName(msg, characterNames);
     if (msg.characterId?.startsWith('__')) {
       // Analysis block — use heading
-      md += `### ${name}\n\n${msg.content}\n\n`;
+      md += `### ${name}\n\n${transcriptText(msg)}\n\n`;
     } else {
       md += `**${name}:** ${msg.content}\n\n`;
     }
@@ -57,7 +69,7 @@ export function exportAsJSON(
     title: displayTitle,
     messages: conversation.messages.filter((msg) => msg.content.trim()).map((msg) => [
       resolveName(msg, characterNames),
-      msg.content,
+      transcriptText(msg),
     ]),
   }, null, 2);
 }
@@ -136,7 +148,7 @@ export async function generateShareCard(
 ): Promise<void> {
   const messages = conversation.messages.filter((msg) => msg.content.trim()).map((msg) => [
     resolveName(msg, characterNames),
-    msg.content,
+    transcriptText(msg),
   ]);
 
   const apiPath = mode === 'zip' ? '/api/generate' : '/api/generate-long';

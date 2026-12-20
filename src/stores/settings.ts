@@ -43,7 +43,6 @@ export interface SettingsState {
    *  hand is one someone will be missing when they need it. */
   baseUrlByProvider: Record<string, string>;
   thinkingLevel: ThinkingLevel;
-  roundtableRounds: number;
   shareCardEndpoint: string;
   favoriteCharacters: string[];
   customCharacters: CustomCharacter[];
@@ -57,7 +56,6 @@ export interface SettingsState {
   setCustomBaseUrl: (url: string) => void;
   setProviderBaseUrl: (provider: string, url: string) => void;
   setThinkingLevel: (level: ThinkingLevel) => void;
-  setRoundtableRounds: (rounds: number) => void;
   setShareCardEndpoint: (url: string) => void;
   toggleFavorite: (characterId: string) => void;
   clearApiKeys: () => void;
@@ -106,7 +104,6 @@ export const useSettingsStore = create<SettingsState>()(
       customBaseUrl: '',
       baseUrlByProvider: {},
       thinkingLevel: 'off' as ThinkingLevel,
-      roundtableRounds: 2,
       shareCardEndpoint: '',
       favoriteCharacters: [],
       customCharacters: [],
@@ -137,7 +134,6 @@ export const useSettingsStore = create<SettingsState>()(
         set((s) => ({ baseUrlByProvider: { ...s.baseUrlByProvider, [provider]: url } })),
       setThinkingLevel: (thinkingLevel) =>
         set((s) => ({ thinkingLevel, thinkingByProvider: { ...s.thinkingByProvider, [s.defaultProvider]: thinkingLevel } })),
-      setRoundtableRounds: (roundtableRounds) => set({ roundtableRounds }),
       setShareCardEndpoint: (shareCardEndpoint) => set({ shareCardEndpoint }),
       toggleFavorite: (characterId) =>
         set((s) => ({
@@ -172,7 +168,10 @@ export const useSettingsStore = create<SettingsState>()(
       // Catalog updates can retire a provider even after this storage version
       // has already been written by a different deployment.
       merge: (persisted, current) => {
-        const saved = persisted as Partial<SettingsState> | undefined;
+        // Old settings may still contain the retired manual round count. Strip
+        // it even when the provider migration version has not changed.
+        const { roundtableRounds: _retired, ...saved } =
+          (persisted ?? {}) as Partial<SettingsState> & { roundtableRounds?: unknown };
         const merged = { ...current, ...saved };
         return { ...merged, ...fallbackForRetiredProvider(merged) };
       },

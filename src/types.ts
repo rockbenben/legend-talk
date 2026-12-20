@@ -71,6 +71,31 @@ export interface LLMAdapter {
   chat(params: ChatParams): AsyncGenerator<string>;
 }
 
+/** Handoff from opening panel selection to later moderation. */
+export interface RoundtableBrief {
+  goal: string;
+  deliverable: string;
+  question: string;
+  seats: { id: string; contribution: string }[];
+}
+
+export type RoundtableFocusMode = 'refine' | 'replace';
+export type RoundtableStatus = 'continue' | 'chair' | 'done' | 'pause';
+
+export interface RoundSelection {
+  speakers: string[];
+  question: string;
+  /** Nominations and manual single-round continuations stop after the host, even on retry. */
+  singleRound?: true;
+  /** Preserve the isolated opening on interruption or retry. */
+  phase?: 'opening';
+  /** Moderator decision only. */
+  status?: RoundtableStatus;
+  reason?: string;
+  /** A verified reference to an existing speech, carried into the next turn. */
+  grounding?: { statementId: string; bearing: string };
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'character';
@@ -78,12 +103,28 @@ export interface Message {
   content: string;
   timestamp: number;
   /**
-   * For chair intervention messages (role: 'user' past the first), the focus card
-   * content that existed at the moment this message was sent. Retry uses it to
-   * rebuild the focus card as `focusSnapshot + this.content`, preserving the
-   * chair's focus edits up to (but not including) this intervention.
+   * For a later chair intervention, the prior focus at the time it was sent.
+   * Presence identifies a focus draft rather than the original opening turn.
+   * Older saved conversations may carry the full previous draft here.
    */
   focusSnapshot?: string;
+  /** The chair chose to narrow or replace the agenda explicitly. */
+  focusMode?: RoundtableFocusMode;
+  /** The goal this focus card is narrowing (verbatim chair text). */
+  focusRoot?: string;
+  /** Confirmed wording of an edited chair draft, kept when its card is replaced. */
+  focusDirective?: string;
+  /** Moderator: proposed next round. Participant: actual selection for this round. */
+  roundSelection?: RoundSelection;
+  /** A selected participant finished streaming; a stopped partial turn stays retryable. */
+  roundSpeechComplete?: true;
+  /** Distinguishes a new interrupted synthesis from a pre-checkpoint transcript. */
+  moderatorPending?: true;
+}
+
+export interface PanelTask {
+  id: string;
+  task: string;
 }
 
 export interface Conversation {
@@ -98,6 +139,13 @@ export interface Conversation {
    */
   defaultTitle?: string;
   templateId?: string;
+  /** Absent on manual roundtables and conversations created before adaptive scheduling. */
+  roundtableMode?: 'adaptive';
+  roundtableBrief?: RoundtableBrief;
+  /** Optional chair instructions for seated guests, for the current topic. */
+  panelTasks?: PanelTask[];
+  /** New user-selected seats get a turn at the next eligible round. */
+  pendingPanelists?: string[];
   characters: string[];
   messages: Message[];
   createdAt: number;

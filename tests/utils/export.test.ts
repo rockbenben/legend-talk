@@ -27,6 +27,25 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
 });
 
+it('exports each visible host question once and keeps the original backup intact', () => {
+  const question = 'When is the deadline?';
+  const host = {
+    ...mockConversation.messages[1], characterId: '__moderator__', content: 'The pilot needs a date.',
+    roundSelection: { status: 'chair' as const, speakers: ['socrates'], question, reason: 'Private routing note' },
+  };
+  const conversation: Conversation = {
+    ...mockConversation, type: 'roundtable', characters: ['socrates', 'confucius'],
+    messages: [host, { ...host, id: 'm3', content: question }, {
+      ...mockConversation.messages[1], id: 'm4', roundSelection: host.roundSelection,
+    }],
+  };
+  for (const text of [exportAsMarkdown(conversation, names, title), exportAsJSON(conversation, names, title)]) {
+    expect(text.split(question)).toHaveLength(3);
+    expect(text).not.toContain('Private routing note');
+  }
+  expect(JSON.parse(exportAsJSONFull(conversation)).messages[0]).toEqual(host);
+});
+
 describe('exportAsMarkdown', () => {
   it('formats conversation as markdown', () => {
     const md = exportAsMarkdown(mockConversation, names, title);

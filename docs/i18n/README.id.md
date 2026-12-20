@@ -67,10 +67,11 @@ Atau tekan **🎲 Acak** untuk langsung memulai dengan 5 pemikir acak.
 
 Anda duduk di kepala meja sebagai **ketua (chair)** — perdebatan berjalan sesuai aturan Anda.
 
-- **Moderator** — setelah setiap ronde, moderator AI menyintesisnya: mengelompokkan klaim berdasarkan gagasan, menyebutkan sudut pandang yang belum disentuh oleh ronde tersebut, dan mengajukan satu pertanyaan terbuka untuk ronde berikutnya.
+- **Moderator** — Moderator memajukan diskusi dan menutupnya saat jawabannya sudah memadai. Semua tamu bicara di awal; setelah itu hanya yang dapat membantu menjawab pertanyaan saat ini. Anda bisa bertanya langsung kepada tamu, menjawab moderator untuk melanjutkan, atau mengarahkan ulang agenda. Pada pembukaan, tiap tamu memberi penilaian tanpa membaca tanggapan tamu lain.
+- **Beri tugas kepada tamu** — Sebelum memulai diskusi dengan tamu pilihan atau di sela putaran, tentukan apa yang perlu ditelaah tiap tamu. Tugas hanya berlaku untuk topik saat ini.
 - **Fokuskan ulang di tengah perdebatan** — kirim pesan selama meja bundar untuk mengarahkannya kembali. Alih-alih berjalan otomatis, muncul **kartu fokus** yang dapat diedit; kartu ini menumpuk di atas fokus sebelumnya sehingga arahan terdahulu tidak hilang. Sempurnakan kartu itu, lalu tekan **Mulai** untuk ronde berikutnya yang berlabuh padanya.
 - **Terapkan & ulangi** — edit pesan mana pun dan hasilkan ulang dari titik itu. Arahan ketua membawa snapshot fokus, sehingga pengulangan dibangun kembali dari keadaan fokus persis yang aktif saat pesan dikirim.
-- **Atur ronde** — pilih berapa ronde para pemikir berdebat sebelum jeda, dan tekan **Lanjutkan** untuk menambah lebih banyak setelah selesai.
+- **Atur ronde** — Batas otomatis ada di pengaturan umum. Melanjutkan hanya membahas satu pertanyaan terbuka.
 - **Tambah atau hapus peserta** kapan saja — ubah chat 1-1 menjadi meja bundar, atau sebaliknya.
 - **Berhenti** — batalkan generasi di tengah aliran; apa pun yang sudah ditulis tetap disimpan.
 - **Cabang** — buat percakapan baru dari pesan mana pun, dengan membawa konteks sebelumnya.

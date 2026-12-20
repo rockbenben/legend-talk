@@ -67,10 +67,11 @@ O pulsa **🎲 Aleatorio** para empezar al instante con 5 pensadores al azar.
 
 Te sientas a la cabecera de la mesa como el **presidente** — el debate se desarrolla según tus condiciones.
 
-- **Moderador** — después de cada ronda, un moderador de IA la sintetiza: agrupa las afirmaciones por idea, nombra un ángulo que la ronda dejó sin tocar y plantea una pregunta abierta para la siguiente.
+- **Moderador** — El moderador hace avanzar la discusión y la cierra cuando hay una respuesta suficiente. Al principio hablan todos; después, solo quienes pueden aportar al punto actual. Puedes preguntar a un invitado, responder al moderador para continuar o cambiar el rumbo. En la primera ronda, cada invitado forma su juicio sin leer las intervenciones de los demás.
+- **Asignar tareas a invitados** — Antes de iniciar una mesa con invitados elegidos o entre rondas, indica a cada uno qué debe examinar. Solo se aplica al tema actual.
 - **Reenfocar a mitad del debate** — envía un mensaje durante una mesa redonda para redirigirla. En lugar de ejecutarse automáticamente, aparece una **tarjeta de enfoque** editable; se apila sobre cualquier enfoque previo para no perder los rumbos anteriores. Refínala y luego pulsa **Iniciar** las siguientes rondas ancladas en ella.
 - **Aplicar y reintentar** — edita cualquier mensaje y regenera desde ese punto. Los rumbos del presidente llevan una instantánea de enfoque, así que un reintento reconstruye desde el estado de enfoque exacto que estaba activo cuando se envió el mensaje.
-- **Configurar rondas** — elige cuántas rondas debaten los pensadores antes de pausar, y **Continuar** para añadir más cuando terminen.
+- **Configurar rondas** — El límite automático está en los ajustes generales. Continuar retoma una sola pregunta pendiente.
 - **Añadir o quitar participantes** en cualquier momento — convierte un 1 a 1 en una mesa redonda, o al revés.
 - **Detener** — cancela la generación a mitad del flujo; lo que ya se haya escrito se conserva.
 - **Bifurcar** — crea una nueva conversación a partir de cualquier mensaje, llevando consigo el contexto previo.

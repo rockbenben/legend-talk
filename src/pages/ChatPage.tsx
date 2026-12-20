@@ -11,11 +11,13 @@ import {
   CloseOutlined,
   LinkOutlined,
   PlusOutlined,
+  ProfileOutlined,
   TeamOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { ConversationList } from '../components/ConversationList';
 import { Avatar } from '../components/Avatar';
+import { PanelTasksDialog } from '../components/PanelTasksDialog';
 import { useConversationStore } from '../stores/conversations';
 import { useSettingsStore } from '../stores/settings';
 import { isProviderConfigured } from '../utils/prompt';
@@ -26,9 +28,9 @@ import { roundtableTemplates } from '../characters/templates';
 import { WIDE_COLUMN } from '../utils/layout';
 import { isRtlLang } from '../utils/lang';
 import type { WorkspaceOutletContext } from '../components/Layout';
-import type { Character } from '../types';
+import type { Character, PanelTask } from '../types';
 
-const MAX_PARTICIPANTS = 10;
+import { MAX_ROUNDTABLE_PARTICIPANTS as MAX_PARTICIPANTS } from '../utils/roundtable';
 const ChatView = lazy(() => import('../components/ChatView').then((m) => ({ default: m.ChatView })));
 const CharacterGrid = lazy(() => import('../components/CharacterGrid').then(m => ({ default: m.CharacterGrid })));
 const STARTER_TEMPLATE_IDS = ['philosophy-debate', 'business-strategy', 'ai-tech', 'psychology-insights'] as const;
@@ -122,6 +124,8 @@ export function ChatPage() {
   );
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [draftTasks, setDraftTasks] = useState<PanelTask[]>([]);
+  const [editingTasks, setEditingTasks] = useState(false);
   const [topicInput, setTopicInput] = useState('');
   const [registryOpen, setRegistryOpen] = useState(false);
   const [registryRequest, setRegistryRequest] = useState({ category: 'all', key: 0 });
@@ -132,11 +136,21 @@ export function ChatPage() {
     setRegistryOpen(true);
   };
 
-  const startRoundtable = (charIds: string[], template?: { id: string; name: string }) => {
+  const clearLineup = () => {
+    setSelectedIds([]);
+    setDraftTasks([]);
+    setEditingTasks(false);
+  };
+
+  const startRoundtable = (charIds: string[], { template, tasks }: {
+    template?: { id: string; name: string };
+    tasks?: PanelTask[];
+  } = {}) => {
     const topic = topicInput.trim();
     const title = topic ? [...topic].slice(0, 29).join('') : template?.name;
     const convId = createConversation('roundtable', charIds, title, template?.id);
-    setSelectedIds([]);
+    if (tasks?.length) useConversationStore.getState().setPanelTasks(convId, tasks);
+    clearLineup();
     setTopicInput('');
     setRegistryOpen(false);
     navigate(lp(`/chat/${convId}`), topic ? { state: { initialMessage: topic } } : undefined);
@@ -147,7 +161,7 @@ export function ChatPage() {
     if (!topic && selectedIds.length === 0) return;
 
     if (selectedIds.length === 0) {
-      const convId = createConversation('roundtable', [], topic);
+      const convId = createConversation('roundtable', [], topic, undefined, 'adaptive');
       setTopicInput('');
       navigate(lp(`/chat/${convId}`));
       return;
@@ -155,13 +169,13 @@ export function ChatPage() {
 
     if (selectedIds.length === 1) {
       const convId = createConversation('single', selectedIds);
-      setSelectedIds([]);
+      clearLineup();
       setTopicInput('');
       navigate(lp(`/chat/${convId}`), topic ? { state: { initialMessage: topic } } : undefined);
       return;
     }
 
-    startRoundtable(selectedIds);
+    startRoundtable(selectedIds, { tasks: draftTasks });
   };
 
   const handleStartChat = (character: Character) => {
@@ -175,6 +189,7 @@ export function ChatPage() {
   };
 
   const handleSelect = (character: Character) => {
+    if (selectedIds.includes(character.id)) setDraftTasks(tasks => tasks.filter(task => task.id !== character.id));
     setSelectedIds((prev) =>
       prev.includes(character.id)
         ? prev.filter((cid) => cid !== character.id)
@@ -310,6 +325,12 @@ export function ChatPage() {
                             title={t('home.pickPanelists')}
                           />
                           {selectedIds.length >= 2 && (
+                            <Button type="text" size="small" icon={<ProfileOutlined />} aria-label={t('roundtable.panelTasks')}
+                              onClick={() => setEditingTasks(true)}>
+                              {t('roundtable.panelTasks')}
+                            </Button>
+                          )}
+                          {selectedIds.length >= 2 && (
                             <Button
                               type="text"
                               size="small"
@@ -323,7 +344,7 @@ export function ChatPage() {
                             type="text"
                             size="small"
                             icon={<CloseOutlined />}
-                            onClick={() => setSelectedIds([])}
+                            onClick={clearLineup}
                             aria-label={t('common.clearSelection')}
                             title={t('common.clearSelection')}
                           />
@@ -420,7 +441,7 @@ export function ChatPage() {
                         type="button"
                         className="lt-template"
                         key={tpl.id}
-                        onClick={() => startRoundtable(tpl.characters, { id: tpl.id, name })}
+                        onClick={() => startRoundtable(tpl.characters, { template: { id: tpl.id, name } })}
                       >
                         <div className="lt-template-top">
                           <span className="lt-avatar-stack" aria-hidden="true">
@@ -524,7 +545,7 @@ export function ChatPage() {
                 <Button
                   type="text"
                   icon={<CloseOutlined />}
-                  onClick={() => setSelectedIds([])}
+                  onClick={clearLineup}
                   aria-label={t('common.clearSelection')}
                   title={t('common.clearSelection')}
                 />
@@ -532,7 +553,7 @@ export function ChatPage() {
                   {t('roundtable.doneSelecting')}
                 </Button>
                 {selectedIds.length >= 2 && (
-                  <Button className="lt-main-action" type="primary" onClick={() => startRoundtable(selectedIds)}>
+                  <Button className="lt-main-action" type="primary" onClick={() => startRoundtable(selectedIds, { tasks: draftTasks })}>
                     {t('roundtable.start')}
                   </Button>
                 )}
@@ -552,6 +573,13 @@ export function ChatPage() {
           />
         </Suspense>
       </Drawer>
+      {!activeId && selectedIds.length >= 2 && editingTasks && (
+        <PanelTasksDialog roster={selectedIds} initial={draftTasks}
+          onCancel={() => setEditingTasks(false)} onSave={tasks => {
+            setDraftTasks(tasks);
+            setEditingTasks(false);
+          }} />
+      )}
     </div>
   );
 }

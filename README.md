@@ -40,7 +40,7 @@
 | :--------------------------------: | :--------------------------------: |
 | ![Home](docs/images/home-chat.png) | ![Chat](docs/images/chat-view.png) |
 
-Legend Talk convenes 2–10 historical or contemporary thinkers into a multi-round debate. Each round, every voice argues from its own framework; a moderator then maps the disagreements and opens the next round. Socrates presses Munger's assumptions while Nietzsche challenges them both.
+Legend Talk convenes 2–10 historical or contemporary thinkers into a multi-round debate. Each thinker argues from their own framework. The moderator maps the disagreements and opens the next round. Socrates presses Munger's assumptions while Nietzsche challenges them both.
 
 **Three ways in:**
 
@@ -50,7 +50,9 @@ Legend Talk convenes 2–10 historical or contemporary thinkers into a multi-rou
 
 ## Start a conversation
 
-**Auto roundtable** — enter a topic in the input bar on the home page. AI picks 3–5 thinkers whose views genuinely conflict and starts the debate immediately, no character picking needed.
+**Auto roundtable** — enter a topic on the home page. The host prepares a goal and opening question, then seats 3–5 thinkers with complementary contributions. See why they were picked and replace a seat between rounds without restarting the chat.
+
+In an **automatic roundtable**, the host suggests complementary guests. In a **self-selected roundtable**, you choose them. Both can recommend a next step, compare perspectives, or explain a question: the topic determines the result.
 
 **Manual roundtable** — click **+** on 2–10 character cards to build a lineup. A floating bar shows your picks:
 
@@ -70,10 +72,11 @@ Or hit **🎲 Random** to start instantly with 5 random thinkers.
 
 You sit at the head of the table as the **chair** — the debate runs on your terms.
 
-- **Moderator** — after each round, an AI moderator synthesizes it: groups claims by idea, names an angle the round left untouched, and poses an open question for the next one.
+- **Moderator** — The host moves the discussion forward or stops when it has enough of an answer. Everyone gets an opening turn; after that only guests who can advance the current question are called. You can ask a guest directly, answer the host’s question to resume, or redirect the agenda. Opening guests make their own judgment before seeing other turns.
+- **Assign guest tasks** — Before starting a self-selected roundtable, or between rounds, use this to tell a guest what to examine. Tasks stay with the current topic.
 - **Refocus mid-debate** — send a message during a roundtable to redirect it. Instead of auto-running, an editable **focus card** appears; it stacks on top of any prior focus so earlier steers aren't lost. Refine it, then **Start** the next rounds anchored on it.
 - **Apply & retry** — edit any message and regenerate from that point. Chair steers carry a focus snapshot, so a retry rebuilds from the exact focus state that was active when the message was sent.
-- **Set rounds** — choose how many rounds the thinkers debate before pausing, and **Continue** to add more once they finish.
+- **Automatic pacing** — Every guest offers an independent opening view. The opening cannot close the discussion: a smaller group responds to actual claims using a shared example. Only then can the host conclude or pursue another material question. The host may pause earlier to ask the chair for a decisive input. Automatic discussion pauses after at most 10 rounds per topic or updated focus. **Continue** follows one unresolved question for one more round.
 - **Add or remove participants** anytime — turn a 1-on-1 into a roundtable, or the reverse.
 - **Stop** — cancel generation mid-stream; whatever was already written is kept.
 - **Branch** — fork a new conversation from any message, carrying the prior context with it.

@@ -69,10 +69,11 @@ Veya 5 rastgele düşünürle anında başlamak için **🎲 Rastgele**'ye bası
 
 Masanın başında **başkan** (chair) olarak siz oturursunuz — tartışma sizin koşullarınızda yürür.
 
-- **Moderatör** — her turdan sonra bir AI moderatörü turu sentezler: iddiaları fikre göre gruplar, turun değinmediği bir açıyı adlandırır ve bir sonraki için açık bir soru sorar.
+- **Moderatör** — Moderatör tartışmayı ilerletir ve yeterli yanıt alındığında bitirir. İlk turda herkes, daha sonra yalnızca güncel soruya katkı sağlayabilen konuklar konuşur. Konuğa doğrudan soru sorabilir, moderatörü yanıtlayıp devam edebilir veya gündemi değiştirebilirsin. İlk turda her konuk, diğerlerinin sözlerini okumadan kendi değerlendirmesini yapar.
+- **Konuklara görev ver** — Konuklarını seçtiğin toplantı başlamadan önce veya turlar arasında görev verebilirsin. Görevler yalnızca o gündem için geçerlidir.
 - **Tartışma ortasında yeniden odaklanın** — bir yuvarlak masa sırasında onu yeniden yönlendirmek için bir mesaj gönderin. Otomatik çalışmak yerine, düzenlenebilir bir **odak kartı** belirir; önceki herhangi bir odağın üzerine istiflenir, böylece erken yönlendirmeler kaybolmaz. Onu inceltin, ardından ona dayanan sonraki turları **Başlat**'ın.
 - **Uygula ve yeniden dene** — herhangi bir mesajı düzenleyin ve o noktadan yeniden üretin. Başkan yönlendirmeleri bir odak anlık görüntüsü taşır, böylece bir yeniden deneme mesaj gönderildiğinde etkin olan tam odak durumundan yeniden inşa eder.
-- **Tur sayısını ayarlayın** — düşünürlerin duraklamadan önce kaç tur tartışacağını seçin ve bitirdiklerinde daha fazlasını eklemek için **Devam et**'e basın.
+- **Tur sayısını ayarlayın** — Otomatik tur sınırı genel ayarlardadır. Devam et seçeneği yalnızca tek bir açık soruyu ele alır.
 - **Katılımcı ekleyin veya çıkarın** istediğiniz zaman — bir birebir görüşmeyi yuvarlak masaya, veya tersine dönüştürün.
 - **Durdur** — üretimi akış ortasında iptal edin; o ana kadar yazılmış olan her şey saklanır.
 - **Dallandır** — herhangi bir mesajdan yeni bir konuşma çatallayın, önceki bağlamı onunla birlikte taşıyın.

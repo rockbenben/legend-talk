@@ -202,7 +202,7 @@ body::before {
   border-block-end: 1px solid var(--lt-rule-faint);
   background: var(--lt-paper-elevated);
 }
-.lt-masthead-start, .lt-masthead-tools {
+.lt-masthead-start, .lt-masthead-tools, .lt-masthead-actions {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -221,6 +221,7 @@ body::before {
   font-style: italic;
   font-weight: 600;
 }
+.lt-masthead-actions { flex-shrink: 0; }
 .lt-masthead-tools .lt-current-tool { color: var(--lt-madder); }
 
 /* Model status pill in masthead */
@@ -275,9 +276,23 @@ body::before {
 @media (max-width: 767px) {
   .lt-mobile-history { display: inline-flex; }
   .lt-masthead-start { flex-shrink: 0; }
-  .lt-masthead-start, .lt-masthead-tools { gap: 2px; }
+  .lt-masthead-start, .lt-masthead-tools, .lt-masthead-actions { gap: 2px; }
   .ant-layout-header.lt-masthead { padding-inline: 10px; }
   .lt-model-pill { min-inline-size: 0; max-width: 140px; padding: 0 9px; font-size: 12px; }
+}
+
+@media (pointer: coarse) {
+  .lt-masthead-actions .ant-btn, .lt-mobile-history .ant-btn, .lt-model-pill {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+/* Theme and full settings move to More here. Keep the single-row header
+   and direct language/source links even at 320px. */
+@media (max-width: 460px) {
+  .ant-layout-header.lt-masthead { gap: 6px; }
+  .lt-masthead .lt-brand { font-size: 16px; line-height: 1.05; }
+  .lt-masthead .lt-brand-talk { display: block; }
 }
 
 /* ── Sidebar History ────────────────────────────────────────────────── */

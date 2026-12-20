@@ -2,16 +2,17 @@ import { Link, Outlet, useMatch, useNavigate, useParams } from "react-router-dom
 import { useTranslation } from "react-i18next";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Layout as AntLayout, Dropdown, Button } from "antd";
-import { EllipsisOutlined, MenuOutlined, SettingOutlined } from "@ant-design/icons";
+import { EllipsisOutlined, GithubOutlined, MenuOutlined, MoonOutlined, SettingOutlined, SunOutlined } from "@ant-design/icons";
 import { useSettingsStore } from "../stores/settings";
 import { ensureLanguageLoaded, resolveSupported } from "../i18n";
-import { ThemeToggle } from "./ThemeToggle";
+import { ThemeToggle, toggleTheme } from "./ThemeToggle";
 import { LanguageToggle } from "./LanguageToggle";
 import { isRtlLang } from "../utils/lang";
 import { isProviderConfigured } from "../utils/prompt";
 import { getAdapter } from "../adapters/registry";
 
 const { Header, Content } = AntLayout;
+const compactMastheadQuery = "(max-width: 460px)";
 const QuickModelDrawer = lazy(() => import("./QuickModelDrawer").then(m => ({ default: m.QuickModelDrawer })));
 
 export interface WorkspaceOutletContext {
@@ -72,12 +73,22 @@ export function Layout() {
   const defaultProvider = useSettingsStore((s) => s.defaultProvider);
   const defaultModel = useSettingsStore((s) => s.defaultModel);
   const isConfigured = useSettingsStore(isProviderConfigured);
+  const theme = useSettingsStore((s) => s.theme);
+  const [compactMasthead, setCompactMasthead] = useState(() => window.matchMedia(compactMastheadQuery).matches);
   const [historyOpen, setHistoryOpen] = useState(false);
   // Keep the drawer mounted for its closing animation after the first visit.
   const [quickModelOpen, setQuickModelOpen] = useState<boolean | null>(null);
   const workspace = useMatch(lang ? "/:lang/chat/:id?" : "/chat/:id?");
   const settings = useMatch(lang ? "/:lang/settings" : "/settings");
   const prefix = lang ? `/${lang}` : "";
+
+  useEffect(() => {
+    const query = window.matchMedia(compactMastheadQuery);
+    const sync = () => setCompactMasthead(query.matches);
+    query.addEventListener("change", sync);
+    sync();
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     const supported = i18n.options.supportedLngs || [];
@@ -148,10 +159,22 @@ export function Layout() {
   }, [i18n.language]);
 
   const menuPlacement = isRtlLang(i18n.language) ? "bottomLeft" : "bottomRight";
+  const openSettings = () => {
+    if (!settings) navigate(prefix + "/settings");
+  };
   const otherLinks = [
+    ...(compactMasthead ? [
+      {
+        key: "theme",
+        icon: theme === "light" ? <MoonOutlined /> : <SunOutlined />,
+        label: t("nav.toggleTheme"),
+        onClick: toggleTheme,
+      },
+      { key: "settings", icon: <SettingOutlined />, label: t("nav.settings"), onClick: openSettings },
+      { type: "divider" as const },
+    ] : []),
     { key: "projects", type: "group" as const, label: t("nav.more"), children: linksToItems(getProjectLinks(i18n.language)) },
     { key: "support", type: "group" as const, label: t("nav.support"), children: linksToItems(getSupportLinks(i18n.language)) },
-    ...linksToItems([{ label: "GitHub", url: "https://github.com/rockbenben/legend-talk" }]),
   ];
   const outletContext: WorkspaceOutletContext = {
     historyOpen,
@@ -207,22 +230,33 @@ export function Layout() {
             <span className="lt-model-dot" aria-hidden="true" />
             <span className="lt-model-pill-text">{modelPillText}</span>
           </button>
-          <LanguageToggle />
-          <ThemeToggle />
-          <Button
-            type="text"
-            className={settings ? "lt-current-tool" : undefined}
-            onClick={() => {
-              if (!settings) navigate(`${prefix}/settings`);
-            }}
-            aria-current={settings ? "page" : undefined}
-            icon={<SettingOutlined />}
-            aria-label={t("nav.settings")}
-            title={t("nav.settings")}
-          />
-          <Dropdown menu={{ items: otherLinks }} placement={menuPlacement} trigger={["click"]}>
-            <Button type="text" icon={<EllipsisOutlined />} aria-label={t("nav.more")} title={t("nav.more")} />
-          </Dropdown>
+          <div className="lt-masthead-actions">
+            <LanguageToggle />
+            {!compactMasthead && <>
+              <ThemeToggle />
+              <Button
+                type="text"
+                className={settings ? "lt-current-tool" : undefined}
+                onClick={openSettings}
+                aria-current={settings ? "page" : undefined}
+                icon={<SettingOutlined />}
+                aria-label={t("nav.settings")}
+                title={t("nav.settings")}
+              />
+            </>}
+            <Button
+              type="text"
+              icon={<GithubOutlined aria-hidden="true" />}
+              href="https://github.com/rockbenben/legend-talk"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub"
+              title="GitHub"
+            />
+            <Dropdown menu={{ items: otherLinks }} placement={menuPlacement} trigger={["click"]}>
+              <Button type="text" icon={<EllipsisOutlined />} aria-label={t("nav.more")} title={t("nav.more")} />
+            </Dropdown>
+          </div>
         </div>
       </Header>
       <Content className="lt-layout-content">

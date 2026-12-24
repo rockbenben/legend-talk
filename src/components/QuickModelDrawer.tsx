@@ -7,7 +7,8 @@ import { useSettingsStore } from '../stores/settings';
 import { CUSTOM_ENDPOINTS, getAdapter, getAllAdapters, PROVIDER_GROUPS } from '../adapters/registry';
 import { catalogWire, canDisableThinking, isBinaryThinkingModel, isCustomModel, selectableThinkingLevels, thinkingSelectValue } from '../adapters/thinking';
 import type { ThinkingLevel } from '../types';
-import { isOfficialUrl, isProviderConfigured, probeConnection, resolveProvider } from '../utils/prompt';
+import { isProviderConfigured, probeConnection, resolveProvider } from '../utils/prompt';
+import { catalogEndpointResources } from '../adapters/endpoints';
 import { matchesModelQuery } from '../utils/modelSearch';
 import { useShowCodingPlans } from '../hooks/useShowCodingPlans';
 import { useLangPath } from '../hooks/useLangPath';
@@ -30,10 +31,10 @@ export function QuickModelDrawer({ open, onClose }: QuickModelDrawerProps) {
   const configured = isProviderConfigured(settings);
   const apiKey = settings.apiKeys[settings.defaultProvider] || '';
   const baseUrl = settings.baseUrlByProvider[settings.defaultProvider] || '';
-  const officialEndpoint = currentAdapter && isOfficialUrl(currentAdapter, baseUrl);
+  const resources = catalogEndpointResources(settings.defaultProvider, baseUrl);
   const customDocs = CUSTOM_ENDPOINTS.find((ep) => ep.url === settings.customBaseUrl.trim().replace(/\/+$/, ''))?.docs;
-  const docs = settings.defaultProvider === 'llm' ? customDocs : officialEndpoint ? currentAdapter?.docsUrl : undefined;
-  const apiKeyUrl = officialEndpoint ? currentAdapter?.apiKeyUrl : undefined;
+  const docs = settings.defaultProvider === 'llm' ? customDocs : resources?.docs;
+  const apiKeyUrl = resources?.apiKeyUrl;
   const defaultModel = currentAdapter?.defaultModel ?? currentAdapter?.models[0]?.id;
   const knownModelIds = new Set((currentAdapter?.models ?? []).map((m) => m.id));
 

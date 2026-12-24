@@ -51,3 +51,12 @@ describe('adapter registry', () => {
   });
 
 });
+
+import { catalogEndpointResources } from '../../src/adapters/endpoints';
+
+it('uses the selected official endpoint for documentation and key links', () => {
+  const provider = PROVIDER_CATALOG.find(p => p.endpoints.some(e => e.apiKeyUrl))!;
+  const endpoint = provider.endpoints.find(e => e.apiKeyUrl)!;
+  expect(catalogEndpointResources(provider.key, endpoint.baseUrl)).toEqual({ docs: endpoint.docs ?? provider.docs, apiKeyUrl: endpoint.apiKeyUrl });
+  expect(catalogEndpointResources(provider.key, 'https://unknown.example/v1')).toBeUndefined();
+});

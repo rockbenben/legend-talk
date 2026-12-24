@@ -80,7 +80,8 @@ const PICKED: Record<string, FromCatalogOpts> = {
   // 名字与模型清单由那两个类自己从目录取，这里只声明分组。
   claude: { group: 'international' },
   gemini: { group: 'international' },
-  qwen: { name: '通义千问（阿里百炼）', group: 'china' },
+  qwenPlatform: { name: '千问 AI 平台', group: 'china' },
+  bailian: { name: '阿里云百炼', group: 'aggregator' },
   // 形态逐 SKU 不同（kimi-k3 收顶层 reasoning_effort，hy3 收 thinking:{type}）——
   // 目录按 SKU 给，这里不用管。
   moonshot: { name: 'Moonshot / Kimi', group: 'china' },
@@ -102,7 +103,7 @@ const PICKED: Record<string, FromCatalogOpts> = {
   opencodeZen: { name: 'OpenCode Console', group: 'aggregator' },
   // 腾讯把文生文整体迁到了 TokenHub 聚合网关：换了域名也换了模型 id，旧的混元
   // key 打不通新端点，所以 id 也换了（见 PROVIDER_ID_MIGRATIONS）。
-  tokenhub: { name: '腾讯 TokenHub', group: 'china' },
+  tokenhub: { name: '腾讯 TokenHub', group: 'aggregator' },
   groq: { name: 'Groq', group: 'aggregator' },
   cerebras: { name: 'Cerebras', group: 'aggregator' },
   siliconflow: { name: 'SiliconFlow', group: 'aggregator' },

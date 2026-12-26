@@ -245,7 +245,7 @@ export function ChatPage() {
                     src={`${import.meta.env.BASE_URL}roundtable-engraving.webp`}
                     width={840}
                     height={840}
-                    loading="lazy"
+                    fetchPriority="high"
                     alt=""
                   />
                 </div>
@@ -387,8 +387,8 @@ export function ChatPage() {
                 )}
 
                 {starterTopics.length > 0 && (
-                  <div className="lt-starter-topics" aria-label={t('home.tryTopics')}>
-                    <span className="lt-starter-topics-label">{t('home.tryTopics')}</span>
+                  <div className="lt-starter-topics" role="group" aria-labelledby="starter-topics-label">
+                    <span id="starter-topics-label" className="lt-starter-topics-label">{t('home.tryTopics')}</span>
                     <div className="lt-starter-topics-list">
                       {starterTopics.map((q) => (
                         <button

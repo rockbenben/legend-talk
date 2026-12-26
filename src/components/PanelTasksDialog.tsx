@@ -29,7 +29,31 @@ export function PanelTasksDialog({ roster, initial, onSave, onCancel }: {
     dialog.returnValue = '';
     if (firstField.current) firstField.current.autofocus = true;
     dialog.showModal();
-    return () => { if (dialog.open) dialog.close(); };
+    const listeners = new AbortController();
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      // A drag from a textarea onto the backdrop also fires a click on the dialog.
+      let backdropPointer: number | undefined;
+      const onBackdrop = (event: PointerEvent) => {
+        if (event.target !== dialog) return false;
+        const rect = dialog.getBoundingClientRect();
+        return event.clientX < rect.left || event.clientX > rect.right
+          || event.clientY < rect.top || event.clientY > rect.bottom;
+      };
+      const { signal } = listeners;
+      dialog.addEventListener('pointerdown', event => {
+        backdropPointer = event.button === 0 && onBackdrop(event) ? event.pointerId : undefined;
+      }, { signal });
+      dialog.addEventListener('pointercancel', () => { backdropPointer = undefined; }, { signal });
+      dialog.addEventListener('pointerup', event => {
+        if (backdropPointer !== event.pointerId) return;
+        backdropPointer = undefined;
+        if (event.button === 0 && onBackdrop(event)) dialog.close();
+      }, { signal });
+    }
+    return () => {
+      listeners.abort();
+      if (dialog.open) dialog.close();
+    };
   }, [native]);
 
   function save() {
@@ -73,7 +97,7 @@ export function PanelTasksDialog({ roster, initial, onSave, onCancel }: {
   );
 
   return (
-    <dialog ref={dialogRef} className="lt-panel-task-dialog" aria-labelledby={titleId} aria-describedby={hintId}
+    <dialog ref={dialogRef} {...({ closedby: 'any' } as Record<string, string>)} className="lt-panel-task-dialog" aria-labelledby={titleId} aria-describedby={hintId}
       onClose={() => {
         const dialog = dialogRef.current;
         if (!dialog || dialog.open) return;

@@ -11,6 +11,8 @@
  * ThemeProvider.tsx (verified by tests/theme/paletteSync.test.ts).
  */
 :root {
+  color-scheme: light;
+  accent-color: var(--lt-madder);
   --lt-paper: #F6F4EC;
   --lt-paper-deep: #EFECDF;
   --lt-paper-elevated: #FBF9F1;
@@ -37,6 +39,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --lt-paper: #201D17;
   --lt-paper-deep: #191713;
   --lt-paper-elevated: #2B271E;
@@ -75,7 +78,13 @@ body::before {
 #root { position: relative; z-index: 1; }
 
 ::selection { background: var(--lt-madder); color: var(--lt-paper); }
-* { scrollbar-width: thin; scrollbar-color: var(--lt-rule-dark) transparent; }
+:root { scrollbar-color: var(--lt-ink-faint) transparent; }
+@media (prefers-contrast: more) {
+  :root { scrollbar-color: var(--lt-ink) var(--lt-paper); }
+}
+@media (forced-colors: active) {
+  :root { scrollbar-color: auto; }
+}
 
 /* ── Markdown typesetting in the transcript ─────────────────────────── */
 .lt-speech-body :is(ol, ul),
@@ -450,6 +459,7 @@ body::before {
   font-size: clamp(14.5px, 1.7cqi, 16.5px);
   max-width: 56ch;
   margin-inline: auto;
+  text-wrap: pretty;
 }
 
 /* Unified Salon Composer */
@@ -589,7 +599,7 @@ body::before {
   gap: 8px 12px;
   margin-block-end: 14px;
 }
-.lt-home-section h2 { font-size: clamp(22px, 3.2cqi, 30px); line-height: 1.2; }
+.lt-home-section h2 { font-size: clamp(22px, 3.2cqi, 30px); line-height: 1.2; text-wrap: balance; }
 .lt-home-section-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 
 .lt-template-grid {
@@ -1316,6 +1326,7 @@ body::before {
 .lt-settings-heading h1, .lt-public-header h1, .lt-public-state h1 {
   font: 600 clamp(28px, 4.5vw, 44px)/1.12 var(--lt-serif-display);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .lt-settings-heading > span { margin-inline-start: auto; color: var(--lt-ink-faint); font-size: 13px; }
 .lt-settings-layout {
@@ -1516,6 +1527,9 @@ body::before {
   word-break: break-word;
   min-width: 0;
 }
+.lt-speech-body p,
+.lt-synthesis-body p,
+.lt-chair-text p { text-wrap: pretty; }
 .lt-speech-body p + p,
 .lt-synthesis-body p + p,
 .lt-chair-text p + p { margin-top: .85em; }

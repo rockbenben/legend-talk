@@ -658,8 +658,8 @@ function CustomCharactersSection() {
                 <Text className="display-serif lt-title" ellipsis style={{ display: 'block' }}>{c.displayName}</Text>
                 <Text type="secondary" ellipsis style={{ display: 'block', fontSize: 12 }}>{c.era || c.systemPrompt.slice(0, 60)}</Text>
               </div>
-              <Button type="text" icon={<EditOutlined />} aria-label={t('chat.editCharacter')} title={t('chat.editCharacter')} onClick={() => { setEditingChar(c); setShowEditor(true); }} />
-              <Button type="text" danger icon={<DeleteOutlined />} aria-label={t('common.delete')} title={t('common.delete')} onClick={() => {
+              <Button type="text" icon={<EditOutlined />} aria-label={`${t('chat.editCharacter')}: ${c.displayName}`} title={t('chat.editCharacter')} onClick={() => { setEditingChar(c); setShowEditor(true); }} />
+              <Button type="text" danger icon={<DeleteOutlined />} aria-label={`${t('common.delete')}: ${c.displayName}`} title={t('common.delete')} onClick={() => {
                 modal.confirm({
                   title: t('common.delete'),
                   content: c.displayName,

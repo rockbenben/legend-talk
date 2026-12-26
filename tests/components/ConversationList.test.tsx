@@ -31,6 +31,20 @@ function renderList() {
 }
 
 describe('ConversationList — ordering', () => {
+  it('sorts without changing storage in WebViews without toSorted', () => {
+    makeConv('a', 'Earlier', 1000);
+    makeConv('b', 'Later', 2000);
+    const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted')!;
+    try {
+      Reflect.deleteProperty(Array.prototype, 'toSorted');
+      renderList();
+      expect(screen.getAllByText(/Earlier|Later/).map(n => n.textContent)).toEqual(['Later', 'Earlier']);
+      expect(useConversationStore.getState().conversations.map(c => c.id)).toEqual(['a', 'b']);
+    } finally {
+      Object.defineProperty(Array.prototype, 'toSorted', descriptor);
+    }
+  });
+
   it('exposes the conversation title as a followable link', () => {
     makeConv('a', 'Philosophy', 1000);
     renderList();
